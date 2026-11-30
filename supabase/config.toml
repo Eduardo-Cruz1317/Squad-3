@@ -1,0 +1,2 @@
+# Identifica a raiz do projeto para o Supabase CLI.
+project_id = "questify-alunos"
