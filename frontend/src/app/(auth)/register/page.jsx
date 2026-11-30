@@ -1,7 +1,7 @@
-import AuthCard from '@/components/auth/AuthCard';
+import RegisterScreen from '@/components/auth/RegisterScreen';
 
 export const metadata = { title: { absolute: 'Questify - Cadastro' } };
 
 export default function RegisterPage() {
-  return <AuthCard registering />;
+  return <RegisterScreen />;
 }
