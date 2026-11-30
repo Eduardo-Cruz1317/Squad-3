@@ -1,9 +1,4 @@
-import './auth.css';
-
+// Telas de acesso no visual do Figma (components/auth/AuthShell).
 export default function AuthLayout({ children }) {
-  return (
-    <div className="legacy-auth">
-      <div>{children}</div>
-    </div>
-  );
+  return children;
 }

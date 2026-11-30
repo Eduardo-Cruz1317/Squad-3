@@ -23,8 +23,8 @@ test.describe('Fluxos E2E de Autenticação (Questify)', () => {
       });
     });
 
-    await page.goto('/login');
-    await expect(page.locator('#auth-title')).toHaveText('Questify');
+    await page.goto('/login', { waitUntil: 'networkidle' });
+    await expect(page.locator('#login-titulo')).toHaveText('Entrar no Questify');
 
     await page.fill('#email', 'aluno@questify.com');
     await page.fill('#password', 'SenhaForte@123');
@@ -36,12 +36,13 @@ test.describe('Fluxos E2E de Autenticação (Questify)', () => {
   });
 
   test('bloqueia cadastro quando a senha não cumpre os requisitos de segurança', async ({ page }) => {
-    await page.goto('/register');
-    await expect(page.locator('#auth-title')).toHaveText('Criar Conta');
+    await page.goto('/register', { waitUntil: 'networkidle' });
+    await expect(page.locator('#cadastro-titulo')).toHaveText('Criar conta');
 
     await page.fill('#name', 'Estudante Teste');
     await page.fill('#email', 'novo@questify.com');
     await page.fill('#password', '12345678');
+    await page.fill('#confirm-password', '12345678');
     await page.click('button[type="submit"]');
 
     await expect(page.getByText('A senha deve cumprir todos os requisitos de segurança indicados.')).toBeVisible();
@@ -60,13 +61,39 @@ test.describe('Fluxos E2E de Autenticação (Questify)', () => {
       });
     });
 
-    await page.goto('/register');
+    await page.goto('/register', { waitUntil: 'networkidle' });
     await page.fill('#name', 'Estudante Novo');
     await page.fill('#email', 'novo@questify.com');
     await page.fill('#password', 'SenhaForte@123');
+    await page.fill('#confirm-password', 'SenhaForte@123');
     await page.click('button[type="submit"]');
 
     await expect(page.getByText('Conta criada com sucesso! Redirecionando...')).toBeVisible();
     await expect(page).toHaveURL('http://127.0.0.1:3000/login', { timeout: 5000 });
+  });
+
+  test('bloqueia cadastro quando as senhas não coincidem', async ({ page }) => {
+    await page.goto('/register', { waitUntil: 'networkidle' });
+    await page.fill('#name', 'Estudante Teste');
+    await page.fill('#email', 'novo@questify.com');
+    await page.fill('#password', 'SenhaForte@123');
+    await page.fill('#confirm-password', 'SenhaForte@124');
+    await page.click('button[type="submit"]');
+
+    await expect(page.getByText('As senhas não coincidem.')).toBeVisible();
+  });
+
+  test('abre Recuperar senha a partir do login e volta ao login', async ({ page }) => {
+    await page.goto('/login', { waitUntil: 'networkidle' });
+    await page.click('text=Esqueci minha senha');
+    await expect(page).toHaveURL('http://127.0.0.1:3000/esqueci-senha');
+    await expect(page.locator('#recuperar-titulo')).toHaveText('Recuperar senha');
+
+    await page.fill('#email-alternativo', 'aluno@questify.com');
+    await page.click('button[type="submit"]');
+    await expect(page.getByText('A recuperação de senha ainda não está disponível.', { exact: false })).toBeVisible();
+
+    await page.click('text=Voltar ao login');
+    await expect(page).toHaveURL('http://127.0.0.1:3000/login');
   });
 });
