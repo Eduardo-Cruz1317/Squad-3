@@ -28,7 +28,8 @@ function validar({ templateId, title, deadline, durationHours }, ehHoras) {
   const erros = {};
   if (!templateId) erros.templateId = 'Selecione um modelo.';
   if (!title.trim()) erros.title = 'Informe o título da quest.';
-  if (!deadline) erros.deadline = 'Informe o prazo da quest.';
+  // datetime-local fica vazio enquanto data OU hora estiver incompleta.
+  if (!deadline) erros.deadline = 'Informe a data e a hora do prazo.';
   else if (new Date(deadline).getTime() <= Date.now()) erros.deadline = 'O prazo deve ser no futuro.';
   if (ehHoras && !(Number(durationHours) > 0)) erros.durationHours = 'Informe a duração em horas (maior que zero).';
   return erros;
@@ -116,7 +117,19 @@ export default function NovaQuest() {
     evento.preventDefault();
     const encontrados = validar(dados, ehHoras);
     setErros(encontrados);
-    if (Object.keys(encontrados).length > 0) return;
+    const camposComErro = Object.keys(encontrados);
+    if (camposComErro.length > 0) {
+      // Em telas estreitas o erro pode ficar fora da vista: leva o foco ao primeiro campo com problema.
+      const ordem = ['templateId', 'title', 'description', 'deadline', 'durationHours'];
+      const primeiro = ordem.find((campo) => camposComErro.includes(campo));
+      const elemento = primeiro && document.getElementById(primeiro);
+      if (elemento) {
+        elemento.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        elemento.focus({ preventScroll: true });
+      }
+      setMensagem({ tipo: 'erro', texto: 'Corrija os campos destacados.' });
+      return;
+    }
 
     if (MODO_DEMONSTRACAO) {
       // Não chama a API: mostra o que o servidor gravaria.

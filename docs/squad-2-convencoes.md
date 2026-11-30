@@ -50,6 +50,7 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 - `validation_status`: `nao_requerida | aguardando | aprovada | rejeitada`. Vale `aguardando` em quest de guilda
   ou de Horas Complementares. A validação será feita pelo papel `monitor` (história pendente).
 - `difficulty`: `facil | media | dificil` (copiada do modelo).
+- `duration_hours`: obrigatória (> 0) só em Horas Complementares; enviada em outra categoria, é ignorada (gravada como NULL).
 - Prazo (`deadline`): data e hora com fuso, comparado com `now()` do banco. A API recebe ISO 8601 com fuso
   (ex.: `2026-12-05T18:00:00-03:00`) e devolve em UTC.
 

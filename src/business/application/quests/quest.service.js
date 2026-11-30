@@ -96,9 +96,12 @@ export function createQuestService({
     if (isGuild && !(await integrations.isActiveMember(authenticatedUserId, value.guildId))) {
       throw new ForbiddenError(SERVICE_MESSAGES.NOT_GUILD_MEMBER, 'NOT_GUILD_MEMBER');
     }
-    if (template.category.name === COMPLEMENTARY_HOURS_CATEGORY && value.durationHours === null) {
+    const isComplementaryHours = template.category.name === COMPLEMENTARY_HOURS_CATEGORY;
+    if (isComplementaryHours && value.durationHours === null) {
       throw new ValidationError({ durationHours: SERVICE_MESSAGES.DURATION_REQUIRED });
     }
+    // A duração só tem sentido em Horas Complementares; nas demais categorias é ignorada.
+    const durationHours = isComplementaryHours ? value.durationHours : null;
 
     try {
       return await withTransaction(async (tx) => {
@@ -113,7 +116,7 @@ export function createQuestService({
           xp: computeQuestXp({ defaultXp: template.defaultXp, isGuild }),
           guildId: value.guildId,
           isGuild,
-          durationHours: value.durationHours,
+          durationHours,
           status: QUEST_INITIAL_STATUS,
           validationStatus: initialValidationStatus({ isGuild, categoryName: template.category.name }),
         });

@@ -37,6 +37,9 @@ function CartaoQuest({ quest, onConcluida }) {
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [erro, setErro] = useState('');
+  // Rótulo final do botão quando o servidor diz que a quest não pode mais ser concluída
+  // (ex.: concluída em outra aba ou prazo vencido): o botão trava e o card sai da lista.
+  const [encerrada, setEncerrada] = useState('');
 
   const dica = DICAS_VALIDACAO[quest.validationStatus] || '';
   const aguardando = quest.validationStatus === 'aguardando';
@@ -55,6 +58,12 @@ function CartaoQuest({ quest, onConcluida }) {
       onConcluida(quest.id);
     } catch (e) {
       setErro(mensagemDeErro(e));
+      const rotuloFinal = e instanceof ApiError
+        && { QUEST_ALREADY_COMPLETED: 'Concluída', QUEST_EXPIRED: 'Prazo vencido', VALIDATION_PENDING: 'Aguardando validação' }[e.code];
+      if (rotuloFinal) {
+        setEncerrada(rotuloFinal);
+        if (e.code !== 'VALIDATION_PENDING') onConcluida(quest.id);
+      }
     } finally {
       setEnviando(false);
     }
@@ -80,11 +89,11 @@ function CartaoQuest({ quest, onConcluida }) {
         <Button
           size="md"
           loading={enviando}
-          disabled={Boolean(dica) || concluida}
+          disabled={Boolean(dica) || concluida || Boolean(encerrada)}
           aria-describedby={dica ? `dica-${quest.id}` : undefined}
           onClick={concluir}
         >
-          {concluida ? 'Concluída' : 'Concluir'}
+          {concluida ? 'Concluída' : encerrada || 'Concluir'}
         </Button>
         {dica && <span id={`dica-${quest.id}`} className={styles.hint}>{dica}</span>}
         {erro && <span className={styles.cardError} role="alert">{erro}</span>}

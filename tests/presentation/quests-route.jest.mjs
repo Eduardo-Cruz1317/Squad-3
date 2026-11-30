@@ -239,6 +239,15 @@ describe('POST /quests (rota + serviço)', () => {
     expect(ok.body).toMatchObject({ validationStatus: 'aguardando', durationHours: 2.5, xp: 20 });
   });
 
+  test('durationHours em modelo que não é Horas Complementares é ignorado', async () => {
+    const { route, stack } = wire();
+    const res = await create(route, 42, { ...BODY, durationHours: 3 });
+    expect(res.status).toBe(201);
+    expect(res.body.durationHours).toBeNull();
+    expect(res.body.validationStatus).toBe('nao_requerida');
+    expect(stack.state.quests.at(-1).durationHours).toBeNull();
+  });
+
   test('payload incompleto -> 400 listando os campos e nada é gravado', async () => {
     const { route, stack } = wire();
     const res = await create(route, 42, { description: 'sem o resto' });
