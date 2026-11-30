@@ -31,6 +31,20 @@ export class ConflictError extends AppError {
   }
 }
 
+/** Usuário autenticado, mas sem permissão para a operação. */
+export class ForbiddenError extends AppError {
+  constructor(message = 'Você não tem permissão para esta operação.', code = 'FORBIDDEN') {
+    super(code, message);
+  }
+}
+
+/** Recurso inexistente. */
+export class NotFoundError extends AppError {
+  constructor(message = 'Recurso não encontrado.', code = 'NOT_FOUND') {
+    super(code, message);
+  }
+}
+
 // ---- Erros de persistência (lançados pela Camada 3, interpretados pela Camada 2) ----
 
 /** Violação de UNIQUE. `field` é um nome lógico (ex.: 'name'), não o nome da constraint. */

@@ -1,20 +1,34 @@
 // CAMADA 1 — Apresentação | Squad 2 (Quests)
 // Núcleo dos Route Handlers de quests, independente de framework (mesmo padrão de guilds-route.js):
-// recebe { method, headers, body, bodyError } e devolve { status, headers?, body }.
+// recebe { method, headers, body, bodyError, query, params } e devolve { status, headers?, body }.
 // Os adaptadores (api/_lib/quests-http.js) ligam isto ao Node/Vercel.
 //
-// Responsabilidade desta camada: sessão -> origem -> formato do payload -> serviço ->
+// Responsabilidade desta camada: sessão -> origem -> formato da entrada -> serviço ->
 // tradução de `error.code` em status HTTP. Não repete as regras de domínio.
+import { listActiveModels as defaultListActiveModels } from '../../business/application/quests/modelo.service.js';
 import {
+  completeQuest as defaultCompleteQuest,
   createQuest as defaultCreateQuest,
   listQuestCategories as defaultListQuestCategories,
+  listQuests as defaultListQuests,
 } from '../../business/application/quests/quest.service.js';
+import { parseIdempotencyKey, parseListQuery, parseQuestId } from '../../business/domain/quests/quest-policy.js';
 import { requireUser as defaultRequireUser } from '../../security/require-user.js';
 import { parseCreateQuestPayload } from '../validation/quests.js';
 
 const STATUS_BY_CODE = Object.freeze({
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  NOT_GUILD_MEMBER: 403,
+  VALIDATION_PENDING: 403,
+  NOT_FOUND: 404,
+  TEMPLATE_NOT_FOUND: 404,
+  QUEST_NOT_FOUND: 404,
+  TEMPLATE_INACTIVE: 409,
+  QUEST_ALREADY_COMPLETED: 409,
+  QUEST_EXPIRED: 409,
+  IDEMPOTENCY_KEY_REUSED: 409,
 });
 
 const BODY_ERRORS = Object.freeze({
@@ -24,16 +38,21 @@ const BODY_ERRORS = Object.freeze({
 
 // Lista pública de referência: a CDN guarda 5 min e pode servir a cópia velha por mais 10 min enquanto revalida.
 const CATEGORIES_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
+// Tudo que é do usuário (ou depende da sessão) nunca vai para cache compartilhado.
+const NO_STORE = Object.freeze({ 'Cache-Control': 'no-store' });
 
-const json = (status, body, headers) => ({ status, body, ...(headers ? { headers } : {}) });
+const json = (status, body, headers = NO_STORE) => ({ status, body, headers });
 
 const methodNotAllowed = (allow) =>
-  json(405, { code: 'METHOD_NOT_ALLOWED', message: 'Método não permitido.' }, { Allow: allow });
+  json(405, { code: 'METHOD_NOT_ALLOWED', message: 'Método não permitido.' }, { ...NO_STORE, Allow: allow });
 
 const bodyErrorResponse = (key) => {
   const known = BODY_ERRORS[key] ?? BODY_ERRORS.invalid_json;
   return json(known.status, { code: known.code, message: known.message });
 };
+
+const validationResponse = (fields) =>
+  json(400, { code: 'VALIDATION_ERROR', message: 'Dados inválidos.', fields });
 
 function errorResponse(error) {
   const status = STATUS_BY_CODE[error?.code];
@@ -70,29 +89,67 @@ export function isSameOrigin(headers = {}) {
   }
 }
 
+const forbiddenOrigin = () => json(403, { code: 'FORBIDDEN_ORIGIN', message: 'Origem da requisição não permitida.' });
+
 export function createQuestsRoute({
   requireUser = defaultRequireUser,
   createQuest = defaultCreateQuest,
+  listQuests = defaultListQuests,
+  completeQuest = defaultCompleteQuest,
+  listActiveModels = defaultListActiveModels,
   listQuestCategories = defaultListQuestCategories,
 } = {}) {
-  /** POST /api/v1/quests -> 201 | 400 | 401 | 403 | 405 | 413 (sempre exige login) */
-  async function create({ method, headers, body, bodyError } = {}) {
-    if (method !== 'POST') return methodNotAllowed('POST');
+  /** GET /api/v1/quest-modelos -> 200 | 401 | 405 */
+  async function models({ method, headers } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
     try {
-      const userId = await requireUser(headers); // 401 antes de olhar o corpo
-      if (!isSameOrigin(headers)) {
-        return json(403, { code: 'FORBIDDEN_ORIGIN', message: 'Origem da requisição não permitida.' });
-      }
-      if (bodyError) return bodyErrorResponse(bodyError);
+      await requireUser(headers);
+      return json(200, { templates: await listActiveModels() });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
 
+  /**
+   * /api/v1/quests: GET lista as quests ativas do usuário (?categoria=<id>) | POST cria a partir de um modelo.
+   * 200/201 | 400 | 401 | 403 | 404 | 405 | 409 | 413
+   */
+  async function quests({ method, headers, body, bodyError, query } = {}) {
+    if (method !== 'GET' && method !== 'POST') return methodNotAllowed('GET, POST');
+    try {
+      const userId = await requireUser(headers); // 401 antes de olhar o corpo ou a query
+
+      if (method === 'GET') {
+        const parsed = parseListQuery(query);
+        if (parsed.errors) return validationResponse(parsed.errors);
+        return json(200, { quests: await listQuests(userId, parsed.value) });
+      }
+
+      if (!isSameOrigin(headers)) return forbiddenOrigin();
+      if (bodyError) return bodyErrorResponse(bodyError);
       const parsed = parseCreateQuestPayload(body);
       if (parsed.invalidJson) return bodyErrorResponse('invalid_json');
-      if (parsed.errors) {
-        return json(400, { code: 'VALIDATION_ERROR', message: 'Dados inválidos.', fields: parsed.errors });
-      }
+      if (parsed.errors) return validationResponse(parsed.errors);
 
-      const quest = await createQuest(parsed.value, userId);
-      return json(201, quest);
+      return json(201, await createQuest(parsed.value, userId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  /** PATCH /api/v1/quests/<id>/concluir (header Idempotency-Key) -> 200 | 400 | 401 | 403 | 404 | 405 | 409 */
+  async function complete({ method, headers, params } = {}) {
+    if (method !== 'PATCH') return methodNotAllowed('PATCH');
+    try {
+      const userId = await requireUser(headers);
+      if (!isSameOrigin(headers)) return forbiddenOrigin();
+
+      const id = parseQuestId(params?.id);
+      if (id.errors) return validationResponse(id.errors);
+      const key = parseIdempotencyKey(headers?.['idempotency-key'] ?? headers?.['Idempotency-Key']);
+      if (key.errors) return validationResponse(key.errors);
+
+      return json(200, await completeQuest(userId, id.value, key.value));
     } catch (error) {
       return errorResponse(error);
     }
@@ -100,8 +157,7 @@ export function createQuestsRoute({
 
   /**
    * GET /api/v1/quest-categories -> 200 (alimenta a seleção de categoria da tela).
-   * Público por enquanto: são só dados de referência (nome, dificuldade, XP), sem dado de usuário.
-   * Criar quest (POST) continua exigindo login.
+   * Público: são só dados de referência, sem dado de usuário.
    */
   async function categories({ method } = {}) {
     if (method !== 'GET') return methodNotAllowed('GET');
@@ -112,5 +168,5 @@ export function createQuestsRoute({
     }
   }
 
-  return { create, categories };
+  return { models, quests, complete, categories };
 }
