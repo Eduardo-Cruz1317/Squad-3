@@ -9,6 +9,8 @@ import { listActiveModels as defaultListActiveModels } from '../../business/appl
 import {
   completeQuest as defaultCompleteQuest,
   createQuest as defaultCreateQuest,
+  completeQuest as defaultCompleteQuest,
+  listXpHistory as defaultListXpHistory,
   listQuestCategories as defaultListQuestCategories,
   listQuests as defaultListQuests,
 } from '../../business/application/quests/quest.service.js';
@@ -94,6 +96,8 @@ const forbiddenOrigin = () => json(403, { code: 'FORBIDDEN_ORIGIN', message: 'Or
 export function createQuestsRoute({
   requireUser = defaultRequireUser,
   createQuest = defaultCreateQuest,
+  completeQuest = defaultCompleteQuest,
+  listXpHistory = defaultListXpHistory,
   listQuests = defaultListQuests,
   completeQuest = defaultCompleteQuest,
   listActiveModels = defaultListActiveModels,
@@ -168,5 +172,35 @@ export function createQuestsRoute({
     }
   }
 
+  /** POST /api/v1/quests/{id}/complete. Conclusão e XP são persistidos juntos. */
+  async function complete({ method, headers, questId } = {}) {
+    if (method !== 'POST') return methodNotAllowed('POST');
+    try {
+      const userId = await requireUser(headers);
+      if (!isSameOrigin(headers)) return json(403, { code: 'FORBIDDEN_ORIGIN', message: 'Origem da requisição não permitida.' });
+      const result = await completeQuest(questId, userId);
+      if (!result) return json(404, { code: 'QUEST_NOT_FOUND', message: 'Quest não encontrada.' });
+      return json(200, result, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  async function history({ method, headers, query = {} } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const userId = await requireUser(headers);
+      const from = query.from || undefined;
+      const to = query.to || undefined;
+      if ((from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) || (to && !/^\d{4}-\d{2}-\d{2}$/.test(to))) {
+        return json(400, { code: 'VALIDATION_ERROR', message: 'Use datas no formato AAAA-MM-DD.' });
+      }
+      return json(200, { history: await listXpHistory(userId, { from, to }) }, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  return { create, categories, complete, history };
   return { models, quests, complete, categories };
 }

@@ -94,3 +94,14 @@ exports.complete = (req, res, id) =>
 /** GET /api/v1/quest-categories */
 exports.categories = (req, res) =>
   run(res, (route) => route.categories({ method: req.method, headers: req.headers }));
+
+/** POST /api/v1/quests/:id/complete */
+exports.complete = (req, res) =>
+  run(res, async (route) => {
+    const questId = req.query?.id ?? req.url?.match(/\/quests\/(\d+)\/complete/)?.[1];
+    return route.complete({ method: req.method, headers: req.headers, questId });
+  });
+
+/** GET /api/v1/quests/history?from=YYYY-MM-DD&to=YYYY-MM-DD */
+exports.history = (req, res) =>
+  run(res, (route) => route.history({ method: req.method, headers: req.headers, query: req.query ?? {} }));

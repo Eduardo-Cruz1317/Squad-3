@@ -5,6 +5,7 @@ const { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } = require('node:c
 const getDatabase = require('../api/_lib/db');
 const guildsHttp = require('../api/_lib/guilds-http');
 const questsHttp = require('../api/_lib/quests-http');
+const currentUserHttp = require('../api/v1/users/me');
 
 const backendRoot = __dirname;
 const frontendRoot = resolve(backendRoot, '..', 'frontend', 'out');
@@ -156,6 +157,7 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);
   if (url.pathname === '/api/v1/guild-categories') return guildsHttp.categories(req, res);
   if (url.pathname === '/api/v1/quests') return questsHttp.quests(req, res);
+
   if (url.pathname === '/api/v1/quest-modelos') return questsHttp.modelos(req, res);
   const questComplete = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/.exec(url.pathname);
   if (questComplete) return questsHttp.complete(req, res, questComplete[1]);
