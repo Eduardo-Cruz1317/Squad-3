@@ -1,12 +1,13 @@
-import { currentUser, progress } from '@/mocks/user';
-import { mockResponse } from './mock-utils';
+import { apiGet } from './http';
 
-// TODO(api): trocar por GET /api/v1/users/me
-export function getCurrentUser() {
-  return mockResponse(currentUser, 300);
+const initialsFromName = (name = '') => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase('pt-BR')).join('');
+
+export async function getCurrentUser() {
+  const user = await apiGet('/api/v1/users/me');
+  return { ...user, initials: initialsFromName(user.name) };
 }
 
-// TODO(api): trocar por GET /api/v1/users/me/progress
-export function getProgress() {
-  return mockResponse(progress);
+export async function getProgress() {
+  const progress = await apiGet('/api/v1/users/me/progress');
+  return { level: progress.level, xp: progress.totalXp };
 }

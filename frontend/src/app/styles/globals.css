@@ -1,5 +1,4 @@
-/* Base e reset das telas novas. As telas de login/cadastro usam app/(auth)/auth.css,
-   escopado em .legacy-auth, e não dependem deste arquivo. */
+/* Base e reset das telas (inclusive Login, Cadastro e Recuperar senha). */
 *,
 *::before,
 *::after {

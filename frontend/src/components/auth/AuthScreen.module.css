@@ -1,0 +1,277 @@
+/* Telas de acesso do Figma (Login, Cadastro, Recuperar senha): navbar branca + cartão sobre fundo azul-claro. */
+.page {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-sky, #eaf1fb);
+  color: var(--color-ink, #0f2a55);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+/* Cadastro: o cartão é mais alto que a tela, então a página rola normalmente. */
+.pageScroll {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+.pageScroll .main { overflow: visible; padding: 40px 16px; }
+
+.topbar {
+  flex: none;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  background: #fff;
+  border-bottom: 1px solid var(--color-line, #d5e0f0);
+}
+
+.topLink {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-primary, #1d5fc4);
+  text-decoration: none;
+}
+.topLink:hover { text-decoration: underline; }
+.topLinkShort { display: none; }
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px 16px;
+  overflow-y: auto; /* só em telas muito baixas; a página em si não rola */
+}
+
+.card {
+  margin: auto 0;
+  width: 100%;
+  max-width: 440px;
+  background: #fff;
+  border: 1px solid var(--color-line, #d5e0f0);
+  border-radius: 8px;
+  padding: 40px;
+  box-sizing: border-box;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading), system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-ink, #0f2a55);
+}
+
+.subtitle {
+  margin: 8px 0 28px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-muted, #5b6b85);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink, #0f2a55);
+}
+
+.inputWrap { position: relative; }
+
+.inputIcon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: var(--color-muted, #5b6b85);
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 14px 0 42px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-ink, #0f2a55);
+  background: #fff;
+  border: 1px solid var(--color-line, #d5e0f0);
+  border-radius: 6px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input::placeholder { color: #8a97ad; }
+.input:focus {
+  border-color: var(--color-primary, #1d5fc4);
+  box-shadow: 0 0 0 3px rgba(29, 95, 196, 0.15);
+}
+.inputWithAction { padding-right: 46px; }
+
+.eyeButton {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted, #5b6b85);
+  cursor: pointer;
+}
+.eyeButton:hover { color: var(--color-ink, #0f2a55); }
+.eyeButton:focus-visible { outline: 2px solid var(--color-primary, #1d5fc4); outline-offset: 1px; }
+
+.forgotRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+}
+
+.textLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary, #1d5fc4);
+  cursor: pointer;
+}
+.textLink { text-decoration: none; }
+.textLink:hover { text-decoration: underline; }
+.textLink:focus-within { outline: 2px solid var(--color-primary, #1d5fc4); outline-offset: 2px; border-radius: 2px; }
+
+/* Foto de perfil (Cadastro) */
+.photoRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.photoCircle {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--color-sky, #eaf1fb);
+  border: 1px solid var(--color-line, #d5e0f0);
+  color: var(--color-muted, #5b6b85);
+}
+.photoCircle img { width: 100%; height: 100%; object-fit: cover; }
+.photoText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--color-muted, #5b6b85);
+}
+.photoText strong { font-size: 13px; font-weight: 600; color: var(--color-ink, #0f2a55); }
+
+/* Requisitos da senha (Cadastro) */
+.rules {
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--color-sky, #eaf1fb);
+}
+.rulesTitle { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--color-ink, #0f2a55); }
+.rulesList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.rulesList li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ruleOk { color: var(--color-ink, #0f2a55); }
+.ruleOk svg { color: #1f9d55; }
+.rulePending { color: var(--color-muted, #5b6b85); }
+
+.success {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  background: #e7f6ed;
+  color: #146c3a;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.error,
+.info {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.error { background: var(--color-error-soft, #fdecea); color: var(--color-error, #b3261e); }
+.info { background: var(--color-sky, #eaf1fb); color: var(--color-ink, #0f2a55); }
+
+.divider {
+  margin: 28px 0 20px;
+  border: 0;
+  border-top: 1px solid var(--color-line, #d5e0f0);
+}
+
+.footer {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-muted, #5b6b85);
+}
+
+.footerLink {
+  font-weight: 700;
+  color: var(--color-primary, #1d5fc4);
+  text-decoration: none;
+}
+.footerLink:hover { text-decoration: underline; }
+
+@media (max-width: 767px) {
+  .topbar { height: 60px; padding: 0 16px; }
+  .topLinkLong { display: none; }
+  .topLinkShort { display: inline; }
+  .main { padding: 32px 16px; }
+  .main { align-items: flex-start; }
+  .card { margin: 0; padding: 28px 20px; }
+  .pageScroll .main { padding: 24px 16px; }
+  .title { font-size: 22px; }
+}
+
+/* Telas baixas (notebook pequeno, celular deitado): compacta para caber sem rolar. */
+@media (max-height: 700px) {
+  .page:not(.pageScroll) .main { padding: 12px 16px; }
+  .card { padding: 24px 28px; }
+  .subtitle { margin: 4px 0 16px; }
+  .form { gap: 12px; }
+  .input { height: 44px; }
+  .divider { margin: 16px 0 12px; }
+}

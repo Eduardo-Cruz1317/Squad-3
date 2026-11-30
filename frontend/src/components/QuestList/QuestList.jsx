@@ -5,26 +5,31 @@ import Link from 'next/link';
 import Button from '@/components/Button/Button';
 import Tag from '@/components/Tag/Tag';
 import { ClockSmallIcon, PlusIcon } from '@/components/icons';
-import { startQuest, submitQuestProof } from '@/services/quests';
+import { completeQuest } from '@/services/quests';
 import styles from './QuestList.module.css';
 
+// Estados das quests da Squad 2 (docs/squad-2-convencoes.md): pendente, aguardando validação, concluída.
 const STATUS = {
-  in_progress: { label: 'Em andamento', tone: 'gold', action: 'Enviar comprovante' },
-  pending: { label: 'Pendente', tone: 'info', action: 'Iniciar' },
-  in_review: { label: 'Em análise', tone: 'sky', action: null },
+  pending: { label: 'Pendente', tone: 'info', action: 'Concluir' },
+  awaiting: { label: 'Aguardando validação', tone: 'gold', action: null },
+  completed: { label: 'Concluída', tone: 'sky', action: null },
 };
 
 function QuestRow({ quest, onChange }) {
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
   const status = STATUS[quest.status] ?? STATUS.pending;
 
   async function handleAction() {
     setBusy(true);
+    setMessage('');
     try {
-      const result = quest.status === 'pending' ? await startQuest(quest.id) : await submitQuestProof(quest.id);
-      onChange({ ...quest, status: result.status });
-    } catch {
-      // Mock: em caso de falha simulada, a quest permanece como estava.
+      const result = await completeQuest(quest.id);
+      onChange({ ...quest, status: result.status }, result);
+      setMessage(result.demo ? 'Modo demonstração: nada foi salvo.' : `+${result.xpAwarded} XP · Nível ${result.level}`);
+    } catch (error) {
+      // 409 (já concluída ou prazo vencido), 403 (validação pendente) ou falha de rede.
+      setMessage(error.message || 'Não foi possível concluir a quest.');
     } finally {
       setBusy(false);
     }
@@ -54,6 +59,7 @@ function QuestRow({ quest, onChange }) {
           {status.action}
         </button>
       )}
+      {message && <span className={styles.info} role="status">{message}</span>}
     </li>
   );
 }
@@ -65,15 +71,14 @@ export default function QuestList({ quests, onQuestChange }) {
       <div className={styles.header}>
         <h2 id="minhas-quests-titulo" className={styles.title}>Minhas quests</h2>
         <div className={styles.headerActions}>
-          <Link href="/progresso" className={styles.seeAll}>
+          <Link href="/quests" className={styles.seeAll}>
             Ver todas<span className="visually-hidden"> as quests</span>
           </Link>
-          {/* TODO(api): criação de quest pertence a outro squad; leva ao stub de Meu progresso. */}
-          <Button href="/progresso" icon={<PlusIcon />}>Nova quest</Button>
+          <Button href="/quests/nova" icon={<PlusIcon />}>Nova quest</Button>
         </div>
       </div>
       {quests.length === 0 ? (
-        <p className={styles.empty} role="status">Você não tem quests em andamento.</p>
+        <p className={styles.empty} role="status">Você não tem quests pendentes.</p>
       ) : (
         <ul className={styles.list} role="list">
           {quests.map((quest) => (
