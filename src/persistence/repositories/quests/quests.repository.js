@@ -102,47 +102,6 @@ export async function insertQuest(tx, quest) {
   }
 }
 
-/** Conclui uma quest do próprio aluno e grava a pontuação na mesma transação.
- * A PK de quest_completions e a origem única do ledger tornam retries seguros.
- */
-export async function completeQuest(tx, questId, userId) {
-  const rows = await tx.unsafe(
-    `SELECT id, xp, is_guild FROM quests WHERE id = $1 AND user_id = $2 FOR UPDATE`,
-    [questId, userId],
-  );
-  const quest = rows[0];
-  if (!quest) return null;
-  const prior = await tx.unsafe('SELECT quest_id FROM quest_completions WHERE quest_id = $1', [questId]);
-  if (prior[0]) return { questId: Number(quest.id), userId: Number(userId), points: Number(quest.xp), duplicate: true };
-  await tx.unsafe("UPDATE quests SET status = 'concluida' WHERE id = $1", [questId]);
-  await tx.unsafe('INSERT INTO quest_completions (quest_id, user_id) VALUES ($1, $2)', [questId, userId]);
-  const membership = quest.is_guild
-    ? await tx.unsafe('SELECT guild_id FROM guild_memberships WHERE user_id = $1 ORDER BY joined_at LIMIT 1', [userId])
-    : [];
-  await tx.unsafe(
-    `INSERT INTO xp_ledger (user_id, guild_id, source_type, source_id, points, reason)
-     VALUES ($1, $2, 'quest_completion', $3, $4, 'Conclusão de quest')
-     ON CONFLICT (source_type, source_id) DO NOTHING`,
-    [userId, membership[0]?.guild_id ?? null, questId, quest.xp],
-  );
-  return { questId: Number(quest.id), userId: Number(userId), points: Number(quest.xp), duplicate: false };
-}
-
-/** Histórico imutável do XP do aluno, com filtro opcional de período. */
-export async function listXpHistory(userId, { from, to } = {}, db = getPool()) {
-  const rows = await db.unsafe(
-    `SELECT l.id, l.source_type, l.source_id, l.points, l.reason, l.guild_id, l.created_at
-       FROM xp_ledger l
-      WHERE l.user_id = $1
-        AND ($2::timestamptz IS NULL OR l.created_at >= $2::timestamptz)
-        AND ($3::timestamptz IS NULL OR l.created_at < $3::timestamptz + interval '1 day')
-      ORDER BY l.created_at DESC, l.id DESC LIMIT 500`,
-    [userId, from ?? null, to ?? null],
-  );
-  return rows.map((row) => ({
-    id: Number(row.id), source: row.source_type, sourceId: Number(row.source_id), points: Number(row.points),
-    reason: row.reason, guildId: row.guild_id === null ? null : Number(row.guild_id), createdAt: row.created_at,
-  }));
 /** Participação em quest de guilda (o criador também participa). */
 export async function insertParticipation(tx, { questId, userId, guildId }) {
   try {
