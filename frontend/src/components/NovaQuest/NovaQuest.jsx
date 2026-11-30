@@ -1,32 +1,37 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import Button from '@/components/Button/Button';
 import FieldError from '@/components/FieldError/FieldError';
-import { ApiError, createQuest, getToken, listQuestCategories } from './api';
-import { CATEGORIAS_EXEMPLO, MODO_DEMONSTRACAO } from './config';
+import { ApiError, createQuest, getToken, listQuestTemplates } from './api';
+import { DIFICULDADES, HORAS_COMPLEMENTARES, MODELOS_EXEMPLO, MODO_DEMONSTRACAO } from './config';
 import styles from './NovaQuest.module.css';
 
-// Squad 2 — tela "Nova quest" (história #108), no visual do Figma "Questify — UX/UI".
+// Squad 2 — tela "Nova quest": a quest nasce de um modelo do catálogo.
 // A validação aqui é só de conveniência: a regra vale no servidor.
+// Pendência: quest de guilda (a API aceita guildId) fica fora da tela nesta sprint.
 
-const DIFICULDADES = { facil: 'Fácil', medio: 'Médio', dificil: 'Difícil' };
-const VAZIO = { categoryId: '', title: '', description: '', deadline: '' };
-// Só para exibição: a regra que vale é a do servidor (src/business/domain/quests/xp-policy.js).
-const GUILD_XP_MULTIPLIER = 3;
+const VAZIO = { templateId: '', title: '', description: '', deadline: '', durationHours: '' };
 
-// Mesmo fuso usado pelo servidor ao validar o prazo (quest.service.js).
-function hojeLocal() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
+function doisDigitos(n) {
+  return String(n).padStart(2, '0');
 }
 
-function validar({ categoryId, title, deadline }) {
+// Valor mínimo do datetime-local: agora, no horário local do navegador.
+function agoraLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}T${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`;
+}
+
+function validar({ templateId, title, deadline, durationHours }, ehHoras) {
   const erros = {};
-  if (!categoryId) erros.categoryId = 'Selecione uma categoria.';
+  if (!templateId) erros.templateId = 'Selecione um modelo.';
   if (!title.trim()) erros.title = 'Informe o título da quest.';
-  if (!deadline) erros.deadline = 'Informe o prazo da quest.';
+  // datetime-local fica vazio enquanto data OU hora estiver incompleta.
+  if (!deadline) erros.deadline = 'Informe a data e a hora do prazo.';
+  else if (new Date(deadline).getTime() <= Date.now()) erros.deadline = 'O prazo deve ser no futuro.';
+  if (ehHoras && !(Number(durationHours) > 0)) erros.durationHours = 'Informe a duração em horas (maior que zero).';
   return erros;
 }
 
@@ -54,7 +59,7 @@ function Campo({ id, rotulo, erro, children }) {
 }
 
 export default function NovaQuest() {
-  const [categorias, setCategorias] = useState([]);
+  const [modelos, setModelos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [semSessao, setSemSessao] = useState(!MODO_DEMONSTRACAO && !getToken());
   const [falhaCarga, setFalhaCarga] = useState('');
@@ -63,65 +68,92 @@ export default function NovaQuest() {
   const [erros, setErros] = useState({});
   const [mensagem, setMensagem] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const [criada, setCriada] = useState(false);
 
   useEffect(() => {
     if (semSessao) {
       setCarregando(false);
       return;
     }
-    listQuestCategories()
-      .then(setCategorias)
+    listQuestTemplates()
+      .then(setModelos)
       .catch((erro) => {
         if (MODO_DEMONSTRACAO) {
-          setCategorias(CATEGORIAS_EXEMPLO);
+          setModelos(MODELOS_EXEMPLO);
           setUsandoExemplo(true);
         } else if (erro instanceof ApiError && erro.status === 401) setSemSessao(true);
-        else setFalhaCarga('Não foi possível carregar as categorias. Tente novamente.');
+        else setFalhaCarga('Não foi possível carregar os modelos. Tente novamente.');
       })
       .finally(() => setCarregando(false));
   }, [semSessao]);
 
-  const categoria = categorias.find((c) => String(c.id) === String(dados.categoryId)) || null;
-  const bloqueado = !categoria; // história #108, tarefa 7: campos liberados após escolher a categoria
+  const modelo = modelos.find((m) => String(m.id) === String(dados.templateId)) || null;
+  const bloqueado = !modelo; // campos liberados após escolher o modelo
+  const ehHoras = modelo?.category?.name === HORAS_COMPLEMENTARES;
 
   function alterar(campo, valor) {
     setDados((atual) => ({ ...atual, [campo]: valor }));
     setErros((atual) => ({ ...atual, [campo]: undefined }));
     setMensagem(null);
+    setCriada(false);
+  }
+
+  function escolherModelo(id) {
+    const escolhido = modelos.find((m) => String(m.id) === String(id));
+    setDados((atual) => ({ ...atual, templateId: id, title: escolhido ? escolhido.title : atual.title, durationHours: '' }));
+    setErros((atual) => ({ ...atual, templateId: undefined, title: undefined, durationHours: undefined }));
+    setMensagem(null);
+    setCriada(false);
   }
 
   function limpar() {
     setDados(VAZIO);
     setErros({});
     setMensagem(null);
+    setCriada(false);
   }
 
   async function enviar(evento) {
     evento.preventDefault();
-    const encontrados = validar(dados);
+    const encontrados = validar(dados, ehHoras);
     setErros(encontrados);
-    if (Object.keys(encontrados).length > 0) return;
+    const camposComErro = Object.keys(encontrados);
+    if (camposComErro.length > 0) {
+      // Em telas estreitas o erro pode ficar fora da vista: leva o foco ao primeiro campo com problema.
+      const ordem = ['templateId', 'title', 'description', 'deadline', 'durationHours'];
+      const primeiro = ordem.find((campo) => camposComErro.includes(campo));
+      const elemento = primeiro && document.getElementById(primeiro);
+      if (elemento) {
+        elemento.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        elemento.focus({ preventScroll: true });
+      }
+      setMensagem({ tipo: 'erro', texto: 'Corrija os campos destacados.' });
+      return;
+    }
 
     if (MODO_DEMONSTRACAO) {
-      // Não chama a API: mostra o que o servidor gravaria (status pendente, XP da categoria).
+      // Não chama a API: mostra o que o servidor gravaria.
       const titulo = dados.title.trim();
       setDados(VAZIO);
       setMensagem({
         tipo: 'sucesso',
-        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, com +${categoria.baseXp} XP. Nada foi salvo.`,
+        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, com +${modelo.xp} XP${ehHoras ? ' (validação: aguardando monitor)' : ''}. Nada foi salvo.`,
       });
       return;
     }
 
     setEnviando(true);
     try {
-      const quest = await createQuest({
-        categoryId: Number(dados.categoryId),
-        title: dados.title,
-        description: dados.description,
-        deadline: dados.deadline,
-      });
+      const corpo = {
+        templateId: Number(dados.templateId),
+        title: dados.title.trim(),
+        deadline: new Date(dados.deadline).toISOString(),
+      };
+      if (dados.description.trim()) corpo.description = dados.description.trim();
+      if (ehHoras) corpo.durationHours = Number(dados.durationHours);
+      const quest = await createQuest(corpo);
       setDados(VAZIO);
+      setCriada(true);
       setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada como pendente. Ao concluir: +${quest.xp} XP.` });
     } catch (erro) {
       if (erro instanceof ApiError && erro.status === 401) setSemSessao(true);
@@ -137,7 +169,7 @@ export default function NovaQuest() {
         <div className={styles.pageTitle}>
           {MODO_DEMONSTRACAO && <span className={styles.demoBadge}>Modo demonstração · nada é salvo</span>}
           <h1>Nova quest</h1>
-          <p>Crie uma quest a partir de uma categoria.</p>
+          <p>Crie uma quest a partir de um modelo.</p>
         </div>
 
         {semSessao ? (
@@ -152,26 +184,39 @@ export default function NovaQuest() {
 
               {usandoExemplo && (
                 <div className={`${styles.message} ${styles.aviso}`} role="status">
-                  Não foi possível carregar as categorias do servidor. Mostrando categorias de exemplo.
+                  Não foi possível carregar os modelos do servidor. Mostrando modelos de exemplo.
                 </div>
               )}
-              <Campo id="categoryId" rotulo="Categoria" erro={erros.categoryId}>
+              <Campo id="templateId" rotulo="Modelo" erro={erros.templateId}>
                 <select
-                  id="categoryId"
+                  id="templateId"
                   required
                   disabled={carregando}
-                  value={dados.categoryId}
-                  aria-invalid={Boolean(erros.categoryId)}
-                  aria-describedby={erros.categoryId ? 'categoryId-erro' : undefined}
-                  onChange={(e) => alterar('categoryId', e.target.value)}
+                  value={dados.templateId}
+                  aria-invalid={Boolean(erros.templateId)}
+                  aria-describedby={erros.templateId ? 'templateId-erro' : undefined}
+                  onChange={(e) => escolherModelo(e.target.value)}
                 >
-                  <option value="" disabled>{carregando ? 'Carregando categorias...' : 'Selecione uma categoria'}</option>
-                  {categorias.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                  <option value="" disabled>{carregando ? 'Carregando modelos...' : 'Selecione um modelo'}</option>
+                  {modelos.map((m) => (
+                    <option key={m.id} value={m.id}>{m.title}</option>
                   ))}
                 </select>
               </Campo>
               {falhaCarga && <div className={`${styles.message} ${styles.erro}`} role="alert">{falhaCarga}</div>}
+
+              <div className={styles.fieldPair}>
+                <Campo id="category" rotulo="Categoria">
+                  <input id="category" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? modelo.category.name : ''} />
+                </Campo>
+                <Campo id="difficulty" rotulo="Dificuldade">
+                  <input id="difficulty" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? DIFICULDADES[modelo.difficulty] || modelo.difficulty : ''} />
+                </Campo>
+              </div>
+
+              <Campo id="xp" rotulo="Recompensa (XP)">
+                <input id="xp" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? `${modelo.xp} XP` : ''} />
+              </Campo>
 
               <Campo id="title" rotulo="Título" erro={erros.title}>
                 <input
@@ -194,19 +239,21 @@ export default function NovaQuest() {
                   placeholder="Descreva o que precisa ser feito"
                   disabled={bloqueado}
                   value={dados.description}
+                  aria-invalid={Boolean(erros.description)}
+                  aria-describedby={erros.description ? 'description-erro' : undefined}
                   onChange={(e) => alterar('description', e.target.value)}
                 />
               </Campo>
 
               <div className={styles.fieldPair}>
-                <Campo id="deadline" rotulo="Prazo" erro={erros.deadline}>
+                <Campo id="deadline" rotulo="Prazo (data e hora)" erro={erros.deadline}>
                   <span className={styles.date}>
                     <Icone d={ICONES.calendario} tamanho={18} />
                     <input
                       id="deadline"
-                      type="date"
+                      type="datetime-local"
                       required
-                      min={hojeLocal()}
+                      min={agoraLocal()}
                       disabled={bloqueado}
                       value={dados.deadline}
                       aria-invalid={Boolean(erros.deadline)}
@@ -215,20 +262,28 @@ export default function NovaQuest() {
                     />
                   </span>
                 </Campo>
-                <Campo id="difficulty" rotulo="Dificuldade">
-                  <input
-                    id="difficulty"
-                    type="text"
-                    readOnly
-                    placeholder="Definida pela categoria"
-                    value={categoria ? DIFICULDADES[categoria.difficulty] : ''}
-                  />
-                </Campo>
+                {ehHoras && (
+                  <Campo id="durationHours" rotulo="Duração (horas)" erro={erros.durationHours}>
+                    <input
+                      id="durationHours"
+                      type="number"
+                      inputMode="decimal"
+                      min="0.5"
+                      step="0.5"
+                      required
+                      value={dados.durationHours}
+                      aria-invalid={Boolean(erros.durationHours)}
+                      aria-describedby={erros.durationHours ? 'durationHours-erro' : undefined}
+                      onChange={(e) => alterar('durationHours', e.target.value)}
+                    />
+                  </Campo>
+                )}
               </div>
 
               {mensagem && (
                 <div className={`${styles.message} ${styles[mensagem.tipo]}`} role={mensagem.tipo === 'erro' ? 'alert' : 'status'}>
                   {mensagem.texto}
+                  {criada && <> <Link className={styles.link} href="/quests">Ver minhas quests</Link></>}
                 </div>
               )}
 
@@ -240,22 +295,27 @@ export default function NovaQuest() {
               </div>
             </form>
 
-            <aside className={`${styles.card} ${styles.summary}`} aria-label="Resumo da categoria">
-              <h2>Resumo da categoria</h2>
+            <aside className={`${styles.card} ${styles.summary}`} aria-label="Resumo da quest">
+              <h2>Resumo</h2>
               <hr />
-              <div className={styles.summaryLine}><span>Categoria</span><strong>{categoria ? categoria.name : '—'}</strong></div>
+              <div className={styles.summaryLine}><span>Modelo</span><strong>{modelo ? modelo.title : '—'}</strong></div>
+              <hr />
+              <div className={styles.summaryLine}><span>Categoria</span><strong>{modelo ? modelo.category.name : '—'}</strong></div>
               <hr />
               <div className={styles.summaryLine}>
                 <span>Dificuldade</span>
-                {categoria ? <span className={styles.tag}>{DIFICULDADES[categoria.difficulty]}</span> : <strong>—</strong>}
+                {modelo ? <span className={styles.tag}>{DIFICULDADES[modelo.difficulty] || modelo.difficulty}</span> : <strong>—</strong>}
               </div>
               <hr />
-              <div className={styles.summaryLine}><span>Recompensa</span><strong>{categoria ? `${categoria.baseXp} XP` : '—'}</strong></div>
+              <div className={styles.summaryLine}><span>Recompensa</span><strong>{modelo ? `${modelo.xp} XP` : '—'}</strong></div>
               <hr />
               <div className={styles.summaryLine}><span>Status inicial</span><span className={styles.tag}>Pendente</span></div>
-              <div className={styles.summaryNote}>
-                Quests individuais concedem o XP da categoria. Desafios de guilda concedem {GUILD_XP_MULTIPLIER}x esse XP.
-              </div>
+              {ehHoras && (
+                <>
+                  <hr />
+                  <div className={styles.summaryLine}><span>Validação</span><span className={styles.tag}>Aguardando monitor</span></div>
+                </>
+              )}
             </aside>
           </div>
         )}
