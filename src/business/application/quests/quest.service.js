@@ -2,13 +2,12 @@
 // Casos de uso: criar quest a partir de um modelo, listar e concluir. Não conhece HTTP, DOM nem SQL.
 import {
   ConflictError,
-  ForbiddenError,
   ForeignKeyViolationError,
-  NotFoundError,
   UnauthenticatedError,
   UniqueViolationError,
   ValidationError,
 } from '../../../shared/errors.js';
+import { QuestForbiddenError as ForbiddenError, QuestNotFoundError as NotFoundError } from './quest-errors.js';
 import { COMPLETABLE_STATUSES } from '../../domain/quests/expiration-policy.js';
 import { resolveLevel } from '../../domain/quests/level-policy.js';
 import {
