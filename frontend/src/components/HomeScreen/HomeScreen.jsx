@@ -91,7 +91,14 @@ export default function HomeScreen() {
     setData((current) => ({ ...current, activities: [post, ...current.activities] }));
   }
 
-  const updateQuest = (quest) => setData((current) => ({ ...current, quests: replaceById(current.quests, quest) }));
+  const updateQuest = (quest, result) => setData((current) => ({
+    ...current,
+    quests: replaceById(current.quests, quest),
+    // A resposta da API já traz os totais persistidos após a conclusão.
+    ...(Number.isFinite(result?.totalXp) && Number.isFinite(result?.level)
+      ? { progress: { xp: result.totalXp, level: result.level } }
+      : {}),
+  }));
   const updateActivity = (item) =>
     setData((current) => ({ ...current, activities: replaceById(current.activities, item) }));
 

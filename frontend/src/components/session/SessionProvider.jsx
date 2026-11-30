@@ -7,7 +7,7 @@ import { getCurrentUser, getProgress } from '@/services/user';
 
 const SessionContext = createContext(null);
 
-/** Dados da pessoa logada usados pela navbar e pelos menus (mock por enquanto). */
+/** Dados da pessoa logada usados pela navbar e pelos menus. */
 export function SessionProvider({ children }) {
   const router = useRouter();
   const [user, setUser] = useState(null);

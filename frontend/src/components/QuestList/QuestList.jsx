@@ -27,7 +27,7 @@ function QuestRow({ quest, onChange }) {
     setMessage('');
     try {
       const result = await completeQuest(quest.id);
-      onChange({ ...quest, status: result.status });
+      onChange({ ...quest, status: result.status }, result);
       setMessage(result.demo ? 'Modo demonstração: nada foi salvo.' : `+${result.xpAwarded} XP · Nível ${result.level}`);
     } catch (error) {
       // 409 (já concluída ou prazo vencido), 403 (validação pendente) ou falha de rede.

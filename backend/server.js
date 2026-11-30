@@ -6,6 +6,7 @@ const getDatabase = require('../api/_lib/db');
 const guildsHttp = require('../api/_lib/guilds-http');
 const questsHttp = require('../api/_lib/quests-http');
 const currentUserHttp = require('../api/v1/users/me');
+const currentUserProgressHttp = require('../api/v1/users/me/progress');
 
 const backendRoot = __dirname;
 const frontendRoot = resolve(backendRoot, '..', 'frontend', 'out');
@@ -154,6 +155,8 @@ const contentTypes = {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (url.pathname === '/api/v1/users/me') return currentUserHttp(req, res);
+  if (url.pathname === '/api/v1/users/me/progress') return currentUserProgressHttp(req, res);
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);
   if (url.pathname === '/api/v1/guild-categories') return guildsHttp.categories(req, res);
   if (url.pathname === '/api/v1/quests') return questsHttp.quests(req, res);
