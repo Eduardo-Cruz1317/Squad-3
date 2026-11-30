@@ -79,7 +79,21 @@ export function createQuestService({ repository, withTransaction, today = () => 
     return repository.listCategories();
   }
 
-  return { createQuest, listQuestCategories };
+  async function completeQuest(questId, userId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    const id = parsePositiveId(questId);
+    if (!authenticatedUserId) throw new UnauthenticatedError();
+    if (!id) throw new ValidationError({ questId: 'Quest inválida.' });
+    return withTransaction((tx) => repository.completeQuest(tx, id, authenticatedUserId));
+  }
+
+  async function listXpHistory(userId, period = {}) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (!authenticatedUserId) throw new UnauthenticatedError();
+    return repository.listXpHistory(authenticatedUserId, period);
+  }
+
+  return { createQuest, listQuestCategories, completeQuest, listXpHistory };
 }
 
 const defaultService = createQuestService({
@@ -89,3 +103,5 @@ const defaultService = createQuestService({
 
 export const createQuest = defaultService.createQuest;
 export const listQuestCategories = defaultService.listQuestCategories;
+export const completeQuest = defaultService.completeQuest;
+export const listXpHistory = defaultService.listXpHistory;
