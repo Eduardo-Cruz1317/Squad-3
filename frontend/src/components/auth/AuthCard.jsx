@@ -42,7 +42,9 @@ export default function AuthCard({ registering }) {
         window.setTimeout(() => { router.push('/login'); }, 2000);
       } else {
         await login({ email, password });
-        router.push('/');
+        // A Home é servida como exportação estática. Fazer uma navegação completa
+        // evita uma busca de payload RSC que pode falhar no hosting estático.
+        window.location.assign('/');
       }
     } catch (submitError) {
       setError(submitError.message || 'Erro ao conectar com o servidor.');
