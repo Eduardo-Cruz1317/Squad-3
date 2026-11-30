@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const getDatabase = require('../../_lib/db');
+const getDatabase = require('../_lib/db');
 
 function json(res, status, payload) {
   res.statusCode = status;
