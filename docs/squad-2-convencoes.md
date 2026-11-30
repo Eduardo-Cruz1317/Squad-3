@@ -20,7 +20,7 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 | `quest_conclusao` | `quest_completions` |
 | `progresso_usuario` | `user_progress` |
 | Rotas `src/app/api/v1/**/route.js` | `api/v1/*.js` (Vercel) → `api/_lib/quests-http.js` → núcleo `src/presentation/http/*-route.js`; mesmas rotas no `backend/server.js` |
-| `requireUser()` → `{ id, papel }` | `src/security/require-user.js` da `main` (devolve só o id). Papel `monitor` e `curso` ainda não existem na Squad 1 |
+| `requireUser()` → `{ id, papel }` | `src/security/require-user.js` da `main` (devolve só o id). O papel vem de `users.role` (migração 008), lido pelo serviço de validação; `curso` ainda não existe |
 | `import 'server-only'` | Não usado: as funções da Vercel e o Jest rodam fora do Next e o pacote lançaria erro |
 | Páginas Server Component chamando service | O frontend é export estático (`output: 'export'`): páginas são Client Components que chamam a API com o token |
 | Stubs nas pastas das Squads 3/4/6 | Portas na pasta da Squad 2 (`src/business/application/quests/integrations.js`), trocadas pelos serviços reais quando as squads entregarem |
@@ -47,8 +47,13 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 ## 3. Domínios
 
 - `status`: `pendente | concluida | expirada` (`em_andamento` foi removido; nenhuma história o produz).
-- `validation_status`: `nao_requerida | aguardando | aprovada | rejeitada`. Vale `aguardando` em quest de guilda
-  ou de Horas Complementares. A validação será feita pelo papel `monitor` (história pendente).
+- `validation_status`: `nao_requerida | aguardando | aprovada | rejeitada`. **Toda quest nasce `aguardando`** e só
+  pode ser concluída depois que um monitor aprova (`aprovada`). Recusada (`rejeitada`) continua bloqueada e guarda o
+  motivo em `validation_note`. `nao_requerida` só existe em quests criadas antes da migração 008 (não foram alteradas).
+- Papel da conta (`users.role`, migração 008): `aluno | monitor | admin`, padrão `aluno`. Monitor e admin validam.
+  Ninguém valida a própria quest nem a de guilda da qual participa. Enquanto a Squad 1 não tem tela de papéis,
+  o monitor é definido por SQL: `UPDATE public.users SET role = 'monitor' WHERE email = '<email>';`
+- Decisão: `validated_by`, `validated_at` e `validation_note` (até 500 caracteres; obrigatório ao recusar).
 - `difficulty`: `facil | media | dificil` (copiada do modelo).
 - `duration_hours`: obrigatória (> 0) só em Horas Complementares; enviada em outra categoria, é ignorada (gravada como NULL).
 - Prazo (`deadline`): data e hora com fuso, comparado com `now()` do banco. A API recebe ISO 8601 com fuso
@@ -70,6 +75,11 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 | `POST /quests` | Cria quest a partir de um modelo | 400, 401, 403, 404, 409 |
 | `PATCH /quests/<id>/concluir` | Conclui (header `Idempotency-Key` obrigatório) | 400, 401, 403, 404, 409 |
 | `GET /quest-categories` | Categorias (já existia; pública, com cache) | — |
+| `GET /quest-validacoes` | Fila do monitor: quests `pendente`, no prazo e `aguardando` (sem as dele), mais antigas primeiro, com o nome do aluno | 401, 403 |
+| `POST /quest-validacoes` | Decisão do monitor `{ questId, decisao: 'aprovada' \| 'rejeitada', motivo? }` | 400, 401, 403, 404, 409, 413 |
+
+O plano Hobby da Vercel aceita no máximo 12 funções: `/quest-validacoes` não tem arquivo próprio. A `vercel.json`
+reescreve para `/api/v1/quests?rota=validacoes`, atendida pela função de quests (`api/_lib/quests-http.js`).
 
 Rotas das Sprints 2–4 (`GET/PATCH/DELETE /quests/<id>`, `/quests/progresso`, `/quests/historico`,
 `/quests/horas-complementares`, `POST /internal/quests/expirar`) seguem estas mesmas regras quando forem feitas.

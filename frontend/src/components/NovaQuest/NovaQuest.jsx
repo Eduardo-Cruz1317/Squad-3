@@ -139,7 +139,7 @@ export default function NovaQuest() {
       setDados(VAZIO);
       setMensagem({
         tipo: 'sucesso',
-        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, com +${modelo.xp} XP${ehHoras ? ' (validação: aguardando monitor)' : ''}. Nada foi salvo.`,
+        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, aguardando a validação de um monitor, com +${modelo.xp} XP. Nada foi salvo.`,
       });
       return;
     }
@@ -156,7 +156,7 @@ export default function NovaQuest() {
       const quest = await createQuest(corpo);
       setDados(VAZIO);
       setCriada(true);
-      setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada como pendente. Ao concluir: +${quest.xp} XP. Voltando para o início...` });
+      setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada. Ela aguarda a validação de um monitor; depois de aprovada, conclua para ganhar +${quest.xp} XP. Voltando para o início...` });
       // A quest nova aparece em "Minhas quests" na tela Início.
       setTimeout(() => router.push('/'), 1500);
     } catch (erro) {
@@ -314,12 +314,8 @@ export default function NovaQuest() {
               <div className={styles.summaryLine}><span>Recompensa</span><strong>{modelo ? `${modelo.xp} XP` : '—'}</strong></div>
               <hr />
               <div className={styles.summaryLine}><span>Status inicial</span><span className={styles.tag}>Pendente</span></div>
-              {ehHoras && (
-                <>
-                  <hr />
-                  <div className={styles.summaryLine}><span>Validação</span><span className={styles.tag}>Aguardando monitor</span></div>
-                </>
-              )}
+              <hr />
+              <div className={styles.summaryLine}><span>Validação</span><span className={styles.tag}>Aguardando monitor</span></div>
             </aside>
           </div>
         )}

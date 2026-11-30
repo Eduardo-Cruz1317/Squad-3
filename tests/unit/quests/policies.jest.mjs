@@ -5,7 +5,9 @@ import { LEVEL_THRESHOLDS, resolveLevel, xpForNextLevel } from '../../../src/bus
 import { COMPLETABLE_STATUSES, EXPIRABLE_STATUSES } from '../../../src/business/domain/quests/expiration-policy.js';
 import {
   COMPLETION_BLOCKED_VALIDATION,
+  canValidate,
   initialValidationStatus,
+  parseValidationDecision,
 } from '../../../src/business/domain/quests/validation-policy.js';
 
 describe('xp-policy', () => {
@@ -52,15 +54,44 @@ describe('expiration-policy', () => {
 
 describe('validation-policy', () => {
   test.each([
-    [{ isGuild: false, categoryName: 'Prova' }, 'nao_requerida'],
+    [{ isGuild: false, categoryName: 'Prova' }, 'aguardando'],
+    [undefined, 'aguardando'],
     [{ isGuild: true, categoryName: 'Prova' }, 'aguardando'],
     [{ isGuild: false, categoryName: 'Horas Complementares' }, 'aguardando'],
     [{ isGuild: true, categoryName: 'Horas Complementares' }, 'aguardando'],
-  ])('%p -> %s', (input, expected) => {
+  ])('toda quest nasce aguardando o monitor: %p -> %s', (input, expected) => {
     expect(initialValidationStatus(input)).toBe(expected);
   });
 
   test('aguardando e rejeitada bloqueiam a conclusão; aprovada e não requerida não', () => {
     expect(COMPLETION_BLOCKED_VALIDATION).toEqual(['aguardando', 'rejeitada']);
+  });
+});
+
+describe('validation-policy: monitor e decisão', () => {
+  test.each([['monitor', true], ['admin', true], ['aluno', false], [null, false], [undefined, false], ['MONITOR', false]])(
+    'canValidate(%p) -> %p', (role, expected) => {
+      expect(canValidate(role)).toBe(expected);
+    });
+
+  test('aprovar: motivo opcional; texto é normalizado', () => {
+    expect(parseValidationDecision({ questId: '7', decisao: 'aprovada' })).toEqual({ value: { questId: 7, decision: 'aprovada', note: null } });
+    expect(parseValidationDecision({ questId: 7, decisao: 'aprovada', motivo: '  Muito   bom ​ ' }).value.note).toBe('Muito bom');
+  });
+
+  test('recusar exige motivo (só espaços não vale)', () => {
+    expect(parseValidationDecision({ questId: 7, decisao: 'rejeitada' }).errors).toEqual({ motivo: 'Informe o motivo da recusa.' });
+    expect(parseValidationDecision({ questId: 7, decisao: 'rejeitada', motivo: '   ' }).errors.motivo).toBeTruthy();
+    expect(parseValidationDecision({ questId: 7, decisao: 'rejeitada', motivo: 'Faltou o comprovante' }).value)
+      .toEqual({ questId: 7, decision: 'rejeitada', note: 'Faltou o comprovante' });
+  });
+
+  test('entradas inválidas viram erros por campo', () => {
+    expect(Object.keys(parseValidationDecision({ questId: 0, decisao: 'talvez' }).errors).sort()).toEqual(['decisao', 'questId']);
+    expect(parseValidationDecision(null).errors.questId).toBeTruthy();
+    expect(parseValidationDecision([1]).errors.decisao).toBeTruthy();
+    expect(parseValidationDecision({ questId: 1, decisao: 'aguardando' }).errors.decisao).toBeTruthy();
+    expect(parseValidationDecision({ questId: 1, decisao: 'aprovada', motivo: 'x'.repeat(501) }).errors.motivo).toMatch(/500/);
+    expect(parseValidationDecision({ questId: 1, decisao: 'aprovada', motivo: 'x'.repeat(500) }).value.note).toHaveLength(500);
   });
 });

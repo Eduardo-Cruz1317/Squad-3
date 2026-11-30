@@ -43,7 +43,7 @@ const toCategory = (row) => ({
   baseXp: isNil(row.base_xp) ? null : Number(row.base_xp),
 });
 
-const toQuest = (row) => ({
+export const toQuest = (row) => ({
   id: Number(row.id),
   userId: Number(row.user_id),
   templateId: isNil(row.template_id) ? null : Number(row.template_id),
@@ -59,11 +59,14 @@ const toQuest = (row) => ({
   durationHours: isNil(row.duration_hours) ? null : Number(row.duration_hours),
   status: row.status,
   validationStatus: row.validation_status,
+  validationNote: row.validation_note ?? null,
+  validatedAt: isNil(row.validated_at) ? null : toIsoDateTime(row.validated_at),
   createdAt: row.created_at,
 });
 
-const QUEST_COLUMNS = `q.id, q.user_id, q.template_id, q.category_id, c.name AS category_name, q.title, q.description,
-  q.deadline, q.difficulty, q.xp, q.guild_id, q.is_guild, q.duration_hours, q.status, q.validation_status, q.created_at`;
+export const QUEST_COLUMNS = `q.id, q.user_id, q.template_id, q.category_id, c.name AS category_name, q.title, q.description,
+  q.deadline, q.difficulty, q.xp, q.guild_id, q.is_guild, q.duration_hours, q.status, q.validation_status,
+  q.validation_note, q.validated_at, q.created_at`;
 
 /** Categorias de quest (referência). */
 export async function listCategories(db = getPool()) {

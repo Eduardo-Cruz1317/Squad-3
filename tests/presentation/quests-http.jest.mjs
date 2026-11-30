@@ -13,12 +13,17 @@ jest.unstable_mockModule('../../src/business/application/quests/quest.service.js
 jest.unstable_mockModule('../../src/business/application/quests/modelo.service.js', () => ({
   listActiveModels: jest.fn(),
 }));
+jest.unstable_mockModule('../../src/business/application/quests/validation.service.js', () => ({
+  listPendingValidations: jest.fn(),
+  decideValidation: jest.fn(),
+}));
 jest.unstable_mockModule('../../src/security/require-user.js', () => ({
   requireUser: jest.fn(),
 }));
 const service = await import('../../src/business/application/quests/quest.service.js');
 const modelService = await import('../../src/business/application/quests/modelo.service.js');
 const { requireUser } = await import('../../src/security/require-user.js');
+const validationService = await import('../../src/business/application/quests/validation.service.js');
 // O adaptador é CommonJS (usado pelas funções da Vercel).
 const { quests, categories, modelos, complete } = createRequire(import.meta.url)('../../api/_lib/quests-http.js');
 
@@ -156,5 +161,38 @@ describe('quests-http (adaptador)', () => {
       expect(fail.statusCode).toBe(500);
       expect(fail.headers['cache-control']).toBe('no-store');
     });
+  });
+
+  // Limite de 12 funções da Vercel: /api/v1/quest-validacoes é reescrita para /api/v1/quests?rota=validacoes.
+  test.each([
+    ['rewrite da Vercel (req.query)', { url: '/api/v1/quest-validacoes', query: { rota: 'validacoes' } }],
+    ['rewrite da Vercel (query na URL)', { url: '/api/v1/quests?rota=validacoes' }],
+    ['servidor local (caminho)', { url: '/api/v1/quest-validacoes' }],
+  ])('a função de quests atende a fila do monitor: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(9);
+    validationService.listPendingValidations.mockResolvedValue([{ id: 1 }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', headers: AUTH, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ quests: [{ id: 1 }] });
+    expect(validationService.listPendingValidations).toHaveBeenCalledWith(9);
+    expect(service.listQuests).not.toHaveBeenCalled();
+  });
+
+  test('POST pelo rewrite chega à decisão com o corpo; sem rota vai para criar quest', async () => {
+    requireUser.mockResolvedValue(9);
+    validationService.decideValidation.mockResolvedValue({ id: 1, validationStatus: 'aprovada' });
+    const res = fakeResponse();
+    const body = JSON.stringify({ questId: 1, decisao: 'aprovada' });
+    await quests({ method: 'POST', url: '/api/v1/quests?rota=validacoes', headers: AUTH, body }, res);
+    expect(res.statusCode).toBe(200);
+    expect(validationService.decideValidation).toHaveBeenCalledWith(9, { questId: 1, decisao: 'aprovada' });
+    expect(service.createQuest).not.toHaveBeenCalled();
+
+    service.listQuests.mockResolvedValue([]);
+    const normal = fakeResponse();
+    await quests({ method: 'GET', url: '/api/v1/quests', headers: AUTH }, normal);
+    expect(normal.body).toEqual({ quests: [] });
+    expect(validationService.listPendingValidations).toHaveBeenCalledTimes(0);
   });
 });

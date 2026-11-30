@@ -6,7 +6,8 @@ import { apiGet } from './http';
 import { mockResponse } from './mock-utils';
 
 const LIMITE_INICIO = 5;
-const AGUARDANDO = new Set(['aguardando', 'rejeitada']);
+// Toda quest precisa da aprovação de um monitor antes de ser concluída.
+const STATUS_POR_VALIDACAO = { aguardando: 'awaiting', rejeitada: 'rejected' };
 
 const FORMATO_PRAZO = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'long', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
@@ -27,7 +28,7 @@ function paraLinha(quest) {
     title: quest.title,
     context: partes.filter(Boolean).join(' · '),
     deadline: formatarPrazo(quest.deadline),
-    status: AGUARDANDO.has(quest.validationStatus) ? 'awaiting' : 'pending',
+    status: STATUS_POR_VALIDACAO[quest.validationStatus] ?? 'pending',
   };
 }
 
