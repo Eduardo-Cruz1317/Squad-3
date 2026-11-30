@@ -125,6 +125,8 @@
 .sucesso { background: #e6f4ec; color: #1e7a46; }
 .aviso { background: var(--color-gold-soft); color: var(--color-gold-ink); }
 
+.link { color: var(--color-primary); font-weight: 600; text-decoration: underline; }
+
 .notice { align-items: flex-start; }
 .notice p { margin: 0; }
 

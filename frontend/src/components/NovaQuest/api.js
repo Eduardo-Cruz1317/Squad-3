@@ -18,13 +18,14 @@ export const getToken = () => {
   }
 };
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, headers: extra } = {}) {
   const token = getToken();
   const response = await fetch(path, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(extra || {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -38,6 +39,20 @@ async function request(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-export const listQuestCategories = () => request('/api/v1/quest-categories').then((data) => data.categories);
+// A API devolve o XP do modelo como `defaultXp`; a tela usa `xp` (o mesmo nome dos modelos de exemplo).
+export const listQuestTemplates = () =>
+  request('/api/v1/quest-modelos').then((data) => data.templates.map((t) => ({ ...t, xp: t.defaultXp })));
+
+export const listQuests = (categoryId) => {
+  const query = categoryId ? `?categoria=${encodeURIComponent(categoryId)}` : '';
+  return request(`/api/v1/quests${query}`).then((data) => data.quests);
+};
 
 export const createQuest = (quest) => request('/api/v1/quests', { method: 'POST', body: quest });
+
+// Uma Idempotency-Key nova a cada clique.
+export const completeQuest = (questId) =>
+  request(`/api/v1/quests/${encodeURIComponent(questId)}/concluir`, {
+    method: 'PATCH',
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });

@@ -157,7 +157,10 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);
   if (url.pathname === '/api/v1/guild-categories') return guildsHttp.categories(req, res);
   if (url.pathname === '/api/v1/quests') return questsHttp.quests(req, res);
-  if (url.pathname === '/api/v1/users/me') return currentUserHttp(req, res);
+
+  if (url.pathname === '/api/v1/quest-modelos') return questsHttp.modelos(req, res);
+  const questComplete = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/.exec(url.pathname);
+  if (questComplete) return questsHttp.complete(req, res, questComplete[1]);
   if (url.pathname === '/api/v1/quest-categories') return questsHttp.categories(req, res);
   if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
     try {

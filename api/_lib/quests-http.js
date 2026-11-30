@@ -61,11 +61,34 @@ async function run(res, handle) {
   }
 }
 
-/** POST /api/v1/quests */
+// Query string da URL (funciona na Vercel e no servidor local; em ambos `req.url` traz o "?categoria=...").
+function queryOf(req) {
+  const url = new URL(req.url || '/', 'http://localhost');
+  return Object.fromEntries(url.searchParams);
+}
+
+const QUEST_ID_IN_PATH = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/;
+
+/** GET (lista) e POST (cria) em /api/v1/quests */
 exports.quests = (req, res) =>
   run(res, async (route) => {
     const parsed = req.method === 'POST' ? await readBody(req) : {};
-    return route.create({ method: req.method, headers: req.headers, ...parsed });
+    return route.quests({ method: req.method, headers: req.headers, query: queryOf(req), ...parsed });
+  });
+
+/** GET /api/v1/quest-modelos */
+exports.modelos = (req, res) =>
+  run(res, (route) => route.models({ method: req.method, headers: req.headers }));
+
+/**
+ * PATCH /api/v1/quests/<id>/concluir
+ * O id vem do 3º argumento (servidor local), de `req.query.id` (rota dinâmica da Vercel) ou do caminho.
+ */
+exports.complete = (req, res, id) =>
+  run(res, (route) => {
+    const pathId = QUEST_ID_IN_PATH.exec(new URL(req.url || '/', 'http://localhost').pathname)?.[1];
+    const questId = id ?? req.query?.id ?? pathId;
+    return route.complete({ method: req.method, headers: req.headers, params: { id: questId } });
   });
 
 /** GET /api/v1/quest-categories */
