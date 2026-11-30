@@ -69,12 +69,22 @@ function queryOf(req) {
 
 const QUEST_ID_IN_PATH = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/;
 
-/** GET (lista) e POST (cria) em /api/v1/quests */
-exports.quests = (req, res) =>
-  run(res, async (route) => {
+// O plano Hobby da Vercel aceita no máximo 12 funções: /api/v1/quest-validacoes não tem arquivo próprio.
+// A vercel.json reescreve para /api/v1/quests?rota=validacoes e esta mesma função atende.
+function isValidationsRequest(req) {
+  const url = new URL(req.url || '/', 'http://localhost');
+  return req.query?.rota === 'validacoes' || url.searchParams.get('rota') === 'validacoes'
+    || /^\/api\/v1\/quest-validacoes\/?$/.test(url.pathname);
+}
+
+/** GET (lista) e POST (cria) em /api/v1/quests — e a fila/decisão do monitor via rewrite. */
+exports.quests = (req, res) => {
+  if (isValidationsRequest(req)) return exports.validations(req, res);
+  return run(res, async (route) => {
     const parsed = req.method === 'POST' ? await readBody(req) : {};
     return route.quests({ method: req.method, headers: req.headers, query: queryOf(req), ...parsed });
   });
+};
 
 /** GET /api/v1/quest-modelos */
 exports.modelos = (req, res) =>
@@ -95,7 +105,7 @@ exports.complete = (req, res, id) =>
 exports.categories = (req, res) =>
   run(res, (route) => route.categories({ method: req.method, headers: req.headers }));
 
-/** GET (fila) e POST (decisão) em /api/v1/quest-validacoes — só monitor/admin. */
+/** GET (fila) e POST (decisão) em /api/v1/quest-validacoes — só monitor/admin (servido pela função de quests). */
 exports.validations = (req, res) =>
   run(res, async (route) => {
     const parsed = req.method === 'POST' ? await readBody(req) : {};

@@ -78,8 +78,8 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 | `GET /quest-validacoes` | Fila do monitor: quests `pendente`, no prazo e `aguardando` (sem as dele), mais antigas primeiro, com o nome do aluno | 401, 403 |
 | `POST /quest-validacoes` | Decisão do monitor `{ questId, decisao: 'aprovada' \| 'rejeitada', motivo? }` | 400, 401, 403, 404, 409, 413 |
 
-A fila e a decisão ficam numa única função da Vercel (`api/v1/quest-validacoes.js`) para não estourar o limite
-de funções do plano.
+O plano Hobby da Vercel aceita no máximo 12 funções: `/quest-validacoes` não tem arquivo próprio. A `vercel.json`
+reescreve para `/api/v1/quests?rota=validacoes`, atendida pela função de quests (`api/_lib/quests-http.js`).
 
 Rotas das Sprints 2–4 (`GET/PATCH/DELETE /quests/<id>`, `/quests/progresso`, `/quests/historico`,
 `/quests/horas-complementares`, `POST /internal/quests/expirar`) seguem estas mesmas regras quando forem feitas.
