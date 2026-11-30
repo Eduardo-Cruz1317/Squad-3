@@ -1,6 +1,9 @@
-import { exploreGuilds, myGuilds } from '@/mocks/guilds';
+import { myGuilds } from '@/mocks/guilds';
 import { apiGet, apiPost } from './http';
-import { mockList, mockResponse } from './mock-utils';
+import { mockList } from './mock-utils';
+
+/** Tamanho da página de Explorar (o backend aceita no máximo 20). */
+export const GUILDS_PAGE_SIZE = 20;
 
 // TODO(api): trocar por GET /api/v1/guilds?member=me (ordenado por atividade recente)
 export async function listMyGuilds() {
@@ -8,14 +11,31 @@ export async function listMyGuilds() {
   return guilds.sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
 }
 
-// TODO(api): trocar por GET /api/v1/guilds (ainda não existe no backend)
-export function listGuilds() {
-  return mockList(exploreGuilds);
+/**
+ * Converte a guilda da API para o formato dos cards. `categoryName` vem da listagem;
+ * na criação (POST) a tela informa o nome da categoria escolhida.
+ */
+export function toGuildCard(guild) {
+  return {
+    id: guild.id,
+    name: guild.name,
+    category: guild.categoryName ?? '',
+    memberCount: guild.memberCount ?? 1,
+    createdAt: guild.createdAt,
+  };
 }
 
-// TODO(api): trocar por POST /api/v1/guilds/:id/members
-export function joinGuild(id) {
-  return mockResponse({ id, isMember: true }, 400);
+/**
+ * GET /api/v1/guilds (API real): guildas ativas e públicas, mais recentes primeiro.
+ * `search` filtra pelo nome no servidor. Retorna `{ guilds, hasMore }`.
+ */
+export async function listGuilds({ search = '', offset = 0, limit = GUILDS_PAGE_SIZE } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const term = search.trim();
+  if (term) params.set('search', term);
+
+  const data = await apiGet(`/api/v1/guilds?${params}`);
+  return { guilds: data.guilds.map(toGuildCard), hasMore: data.hasMore };
 }
 
 /** GET /api/v1/guild-categories (API real) → [{ id, name }] */

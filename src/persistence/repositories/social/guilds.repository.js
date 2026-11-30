@@ -65,7 +65,8 @@ const toAvailableGuild = (row) => ({
  * Guildas "disponíveis" (ativas e públicas) para a tela de descoberta.
  * `search` (opcional) filtra por nome, sem diferenciar maiúsculas/minúsculas.
  * Pede `limit + 1` linhas para descobrir `hasMore` sem um segundo COUNT.
- * Ordena por `created_at, id` (estável) — mesmo par do índice parcial da migration.
+ * Ordena por `created_at DESC, id DESC` (mais recentes primeiro, estável) — mesmo par do
+ * índice parcial da migration, percorrido de trás para frente.
  */
 export async function findAvailableGuilds({ search, limit, offset }, db = getPool()) {
   const rows = await db.unsafe(
@@ -77,7 +78,7 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
      WHERE g.active = TRUE AND g.is_public = TRUE
        AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
      GROUP BY g.id, c.name
-     ORDER BY g.created_at ASC, g.id ASC
+     ORDER BY g.created_at DESC, g.id DESC
      LIMIT $2 OFFSET $3`,
     [search ?? null, limit + 1, offset],
   );

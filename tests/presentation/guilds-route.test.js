@@ -174,7 +174,7 @@ function buildRoute({ raceOnInsert } = {}) {
       const matches = store.guilds.filter(
         (guild) => !search || guild.name.toLowerCase().includes(search.toLowerCase()),
       );
-      const ordered = [...matches].sort((a, b) => a.createdAt - b.createdAt);
+      const ordered = [...matches].sort((a, b) => b.createdAt - a.createdAt);
       const page = ordered.slice(offset, offset + limit + 1);
       const guilds = page.slice(0, limit).map((guild) => ({
         id: guild.id,
@@ -259,7 +259,7 @@ test('corrida: UNIQUE/FK no banco depois das pré-verificações vira 409/400/40
 
 const list = (route, query) => route.list({ method: 'GET', headers: AUTH, query });
 
-test('sem query -> até 20 guildas, mais recentes por último (created_at, id estável)', async () => {
+test('sem query -> até 20 guildas, mais recentes primeiro (created_at DESC, id estável)', async () => {
   const { route } = buildRoute();
   for (let i = 1; i <= 25; i += 1) {
     assert.equal((await post(route, { name: `Guilda ${i}`, categoryId: 1 })).status, 201);
@@ -270,8 +270,8 @@ test('sem query -> até 20 guildas, mais recentes por último (created_at, id es
   assert.equal(res.body.limit, 20);
   assert.equal(res.body.offset, 0);
   assert.equal(res.body.hasMore, true);
-  assert.equal(res.body.guilds[0].name, 'Guilda 1');
-  assert.equal(res.body.guilds.at(-1).name, 'Guilda 20');
+  assert.equal(res.body.guilds[0].name, 'Guilda 25');
+  assert.equal(res.body.guilds.at(-1).name, 'Guilda 6');
 });
 
 test('paginação com offset não duplica nem pula resultados', async () => {
