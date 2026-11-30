@@ -94,3 +94,10 @@ exports.complete = (req, res, id) =>
 /** GET /api/v1/quest-categories */
 exports.categories = (req, res) =>
   run(res, (route) => route.categories({ method: req.method, headers: req.headers }));
+
+/** GET (fila) e POST (decisão) em /api/v1/quest-validacoes — só monitor/admin. */
+exports.validations = (req, res) =>
+  run(res, async (route) => {
+    const parsed = req.method === 'POST' ? await readBody(req) : {};
+    return route.validations({ method: req.method, headers: req.headers, ...parsed });
+  });
