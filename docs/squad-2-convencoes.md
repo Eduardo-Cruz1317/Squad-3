@@ -78,8 +78,13 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 | `GET /quest-validacoes` | Fila do monitor: quests `pendente`, no prazo e `aguardando` (sem as dele), mais antigas primeiro, com o nome do aluno | 401, 403 |
 | `POST /quest-validacoes` | Decisão do monitor `{ questId, decisao: 'aprovada' \| 'rejeitada', motivo? }` | 400, 401, 403, 404, 409, 413 |
 
-O plano Hobby da Vercel aceita no máximo 12 funções: `/quest-validacoes` não tem arquivo próprio. A `vercel.json`
-reescreve para `/api/v1/quests?rota=validacoes`, atendida pela função de quests (`api/_lib/quests-http.js`).
+O plano Hobby da Vercel aceita no máximo **12 funções no projeto inteiro** (todas as squads). Por isso o Squad 2 usa
+**uma função só** (`api/v1/quests.js`): a `vercel.json` reescreve `/quest-modelos`, `/quest-categories`,
+`/quest-validacoes` e `/quests/<id>/concluir` para `/api/v1/quests?rota=...`, e `api/_lib/quests-http.js` despacha.
+As URLs públicas não mudam. Rota nova do Squad 2 = rewrite novo, nunca arquivo novo em `api/`.
+
+Conexão com o banco (`src/persistence/postgres/connection-string.cjs`): `POSTGRES_URL` (mantida pela integração
+Supabase da Vercel, atualizada sozinha quando a senha muda) > `SUPABASE_DB_URL` > `DATABASE_URL`.
 
 Rotas das Sprints 2–4 (`GET/PATCH/DELETE /quests/<id>`, `/quests/progresso`, `/quests/historico`,
 `/quests/horas-complementares`, `POST /internal/quests/expirar`) seguem estas mesmas regras quando forem feitas.

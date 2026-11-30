@@ -3,7 +3,7 @@
 // Só roda se existir DATABASE_URL_TEST apontando para um PostgreSQL LOCAL já migrado (auth + 002 + 006 + 007 + 008),
 // por exemplo o PGlite em memória (porta 5434):
 //   DATABASE_URL_TEST=postgres://postgres@127.0.0.1:5434/postgres npm run test:jest -- tests/integration
-// Nunca usa SUPABASE_DB_URL/DATABASE_URL: estas são trocadas pela URL de teste antes de importar o pool.
+// Nunca usa POSTGRES_URL/SUPABASE_DB_URL/DATABASE_URL: são removidas/trocadas pela URL de teste antes de importar o pool.
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 
 const TEST_URL = process.env.DATABASE_URL_TEST;
@@ -26,6 +26,7 @@ const userIds = [];
 if (TEST_URL) {
   // Antes de importar o pool: a conexão é decidida na primeira chamada de getPool().
   delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL; // a da integração da Vercel teria prioridade sobre a de teste
   process.env.SUPABASE_DB_URL = TEST_URL;
   process.env.DATABASE_SSL = 'disable';
   // PGlite atende todas as conexões na mesma sessão: com 1 conexão as transações não se misturam.
