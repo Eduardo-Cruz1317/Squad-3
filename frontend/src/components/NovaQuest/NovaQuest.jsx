@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Button from '@/components/Button/Button';
 import FieldError from '@/components/FieldError/FieldError';
 import { ApiError, createQuest, getToken, listQuestTemplates } from './api';
@@ -59,6 +60,7 @@ function Campo({ id, rotulo, erro, children }) {
 }
 
 export default function NovaQuest() {
+  const router = useRouter();
   const [modelos, setModelos] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [semSessao, setSemSessao] = useState(!MODO_DEMONSTRACAO && !getToken());
@@ -154,7 +156,9 @@ export default function NovaQuest() {
       const quest = await createQuest(corpo);
       setDados(VAZIO);
       setCriada(true);
-      setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada como pendente. Ao concluir: +${quest.xp} XP.` });
+      setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada como pendente. Ao concluir: +${quest.xp} XP. Voltando para o início...` });
+      // A quest nova aparece em "Minhas quests" na tela Início.
+      setTimeout(() => router.push('/'), 1500);
     } catch (erro) {
       if (erro instanceof ApiError && erro.status === 401) setSemSessao(true);
       else if (erro instanceof ApiError && erro.fields) setErros(erro.fields);
