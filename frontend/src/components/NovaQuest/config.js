@@ -2,7 +2,7 @@
 
 // Modo demonstração: a tela funciona sem login e NÃO grava a quest no banco
 // (só mostra o resultado). Para ligar ao login e gravar de verdade, troque para false.
-export const MODO_DEMONSTRACAO = true;
+export const MODO_DEMONSTRACAO = false;
 
 export const HORAS_COMPLEMENTARES = 'Horas Complementares';
 
