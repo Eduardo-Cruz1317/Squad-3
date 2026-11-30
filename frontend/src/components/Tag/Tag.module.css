@@ -30,3 +30,9 @@
   background: var(--color-sky);
   color: var(--color-primary);
 }
+
+/* Recusada (validação do monitor) */
+.error {
+  background: var(--color-error-soft);
+  color: var(--color-error);
+}
