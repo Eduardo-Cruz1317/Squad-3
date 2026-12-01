@@ -139,7 +139,7 @@ export default function NovaQuest() {
       setDados(VAZIO);
       setMensagem({
         tipo: 'sucesso',
-        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, aguardando a validação de um monitor, com +${modelo.xp} XP. Nada foi salvo.`,
+        texto: `Modo demonstração: a quest "${titulo}" seria criada como pendente, com +${modelo.xp} XP. Nada foi salvo.`,
       });
       return;
     }
@@ -156,7 +156,14 @@ export default function NovaQuest() {
       const quest = await createQuest(corpo);
       setDados(VAZIO);
       setCriada(true);
-      setMensagem({ tipo: 'sucesso', texto: `Quest "${quest.title}" criada. Ela aguarda a validação de um monitor; depois de aprovada, conclua para ganhar +${quest.xp} XP. Voltando para o início...` });
+      // Só quest de guilda espera o monitor; a comum já pode ser concluída.
+      const aguardaMonitor = quest.validationStatus === 'aguardando';
+      setMensagem({
+        tipo: 'sucesso',
+        texto: aguardaMonitor
+          ? `Quest "${quest.title}" criada. Por ser de guilda, ela aguarda a validação de um monitor; depois de aprovada, conclua para ganhar +${quest.xp} XP. Voltando para o início...`
+          : `Quest "${quest.title}" criada como pendente. Ao concluir: +${quest.xp} XP. Voltando para o início...`,
+      });
       // A quest nova aparece em "Minhas quests" na tela Início.
       setTimeout(() => router.push('/'), 1500);
     } catch (erro) {
@@ -315,7 +322,8 @@ export default function NovaQuest() {
               <hr />
               <div className={styles.summaryLine}><span>Status inicial</span><span className={styles.tag}>Pendente</span></div>
               <hr />
-              <div className={styles.summaryLine}><span>Validação</span><span className={styles.tag}>Aguardando monitor</span></div>
+              {/* Esta tela cria quest individual: só quest de guilda espera o monitor. */}
+              <div className={styles.summaryLine}><span>Validação</span><strong>Não precisa</strong></div>
             </aside>
           </div>
         )}

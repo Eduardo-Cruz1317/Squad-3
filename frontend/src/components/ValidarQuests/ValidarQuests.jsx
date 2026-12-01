@@ -162,7 +162,7 @@ export default function ValidarQuests() {
       <div className={styles.header}>
         <div className={styles.pageTitle}>
           <h1>Quests para validar</h1>
-          <p>Aprove as quests dos estudantes para que possam ser concluídas.</p>
+          <p>Aprove as quests de guilda dos estudantes para que possam ser concluídas.</p>
         </div>
         {acesso === 'ok' && !carregando && !falha && (
           <span className={`${styles.tag} ${styles.tagWait}`}>
@@ -183,7 +183,7 @@ export default function ValidarQuests() {
         <EmptyState role="alert" title="Algo deu errado" description={falha}
                     actions={<Button size="lg" onClick={carregar}>Tentar novamente</Button>} />
       ) : quests.length === 0 ? (
-        <EmptyState title="Nenhuma quest aguardando" description="Quando um estudante criar uma quest, ela aparece aqui para você validar." />
+        <EmptyState title="Nenhuma quest aguardando" description="Quando um estudante criar uma quest de guilda, ela aparece aqui para você validar." />
       ) : (
         <ul className={styles.list}>
           {quests.map((q) => <CartaoValidacao key={q.id} quest={q} onDecidida={remover} />)}
