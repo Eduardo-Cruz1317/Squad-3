@@ -7,7 +7,7 @@ const guildsHttp = require('../api/_lib/guilds-http');
 const questsHttp = require('../api/_lib/quests-http');
 const currentUserHttp = require('../api/v1/users/me');
 const currentUserProgressHttp = require('../api/v1/users/me/progress');
-const betterAuthHttp = require('../api/auth/[...all]');
+const betterAuthHttp = require('../api/auth');
 
 const backendRoot = __dirname;
 const frontendRoot = resolve(backendRoot, '..', 'frontend', 'out');

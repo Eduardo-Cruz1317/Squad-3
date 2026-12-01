@@ -1,6 +1,6 @@
 const { createHash, randomBytes } = require('node:crypto');
-const getDatabase = require('../_lib/db');
-const createAuthHandler = require('../_lib/auth-handler');
+const getDatabase = require('./_lib/db');
+const createAuthHandler = require('./_lib/auth-handler');
 
 const legacyAuthHandlers = {
   '/api/auth/login': createAuthHandler('login'),
@@ -10,8 +10,19 @@ const legacyAuthHandlers = {
 let authModulePromise;
 
 function getAuthModule() {
-  if (!authModulePromise) authModulePromise = import('../_lib/better-auth.mjs');
+  if (!authModulePromise) authModulePromise = import('./_lib/better-auth.mjs');
   return authModulePromise;
+}
+
+function restoreAuthPath(req) {
+  const requestUrl = new URL(req.url, 'http://localhost');
+  const path = requestUrl.searchParams.get('__better_auth_path');
+  if (path === null) return requestUrl.pathname;
+
+  requestUrl.searchParams.delete('__better_auth_path');
+  const restoredPath = path.replace(/^\/+/, '');
+  req.url = `/api/auth/${restoredPath}${requestUrl.search}`;
+  return `/api/auth/${restoredPath}`;
 }
 
 function json(res, status, payload) {
@@ -64,14 +75,14 @@ async function exchangeSession(req, res, authModule) {
   });
 }
 
-module.exports = async function handler(req, res) {
-  const pathname = new URL(req.url, 'http://localhost').pathname;
+async function handler(req, res) {
+  const pathname = restoreAuthPath(req);
 
   if (req.method === 'POST' && legacyAuthHandlers[pathname]) {
     return legacyAuthHandlers[pathname](req, res);
   }
 
-  if (req.method === 'POST' && pathname.endsWith('/exchange')) {
+  if (req.method === 'POST' && pathname === '/api/auth/exchange') {
     try {
       const authModule = await getAuthModule();
       return await exchangeSession(req, res, authModule);
@@ -83,4 +94,7 @@ module.exports = async function handler(req, res) {
 
   const authModule = await getAuthModule();
   return authModule.authHandler(req, res);
-};
+}
+
+module.exports = handler;
+module.exports.restoreAuthPath = restoreAuthPath;
