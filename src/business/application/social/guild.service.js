@@ -68,7 +68,12 @@ export function createGuildService({ repository, withTransaction }) {
 
         const guild = await repository.createGuildWithAdmin(
           tx,
-          { name: value.name, categoryId: value.categoryId, adminRole: GUILD_CREATOR_ROLE },
+          {
+            name: value.name,
+            categoryId: value.categoryId,
+            description: value.description,
+            adminRole: GUILD_CREATOR_ROLE,
+          },
           authenticatedUserId,
         );
         return { ...guild, membership: { userId: authenticatedUserId, role: GUILD_CREATOR_ROLE } };
@@ -115,7 +120,7 @@ export function createGuildService({ repository, withTransaction }) {
     try {
       return await withTransaction(async (tx) => {
         const guild = await repository.lockGuildForUpdate(id, tx);
-        if (!guild || !guild.active) throw new GuildNotFoundError();
+        if (!guild || !guild.active || guild.closedAt != null) throw new GuildNotFoundError();
 
         const membership = await repository.findMembership(id, authenticatedUserId, tx);
         if (membership?.status === GUILD_MEMBERSHIP_STATUS.ACTIVE) throw alreadyMember();
@@ -217,10 +222,60 @@ export function createGuildService({ repository, withTransaction }) {
     }
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds, joinGuild, leaveGuild };
-   /* "Suas guildas" (Início): guildas ativas das quais o usuário é membro (inclusive as
-   * que criou), da entrada mais recente para a mais antiga, com até 3 membros para os avatares.
+  /**
+   * Detalhes públicos da guilda. Publicações só são consultadas após confirmar um vínculo ATIVO.
    */
+  async function getGuildDetails(guildId, userId = null) {
+    const parsedGuildId = parseGuildId(guildId);
+    if (parsedGuildId.errors) throw new ValidationError(parsedGuildId.errors);
+
+    let authenticatedUserId = null;
+    if (userId !== null && userId !== undefined) {
+      authenticatedUserId = parsePositiveId(userId);
+      if (authenticatedUserId === null) throw new UnauthenticatedError();
+    }
+
+    async function readDetails(db, membership, guild = null) {
+      const currentGuild = guild ?? await repository.findGuildDetails(parsedGuildId.value, db);
+      if (!currentGuild || !currentGuild.active || currentGuild.closedAt != null) {
+        throw new GuildNotFoundError();
+      }
+
+      const isMember = membership !== null;
+      const publications = isMember
+        ? await repository.listGuildPublications(parsedGuildId.value, db)
+        : [];
+
+      return {
+        id: currentGuild.id,
+        name: currentGuild.name,
+        description: currentGuild.description,
+        categoryId: currentGuild.categoryId,
+        categoryName: currentGuild.categoryName,
+        memberCount: currentGuild.memberCount,
+        createdAt: currentGuild.createdAt,
+        isMember,
+        canEdit: isMember && membership.role === GUILD_ROLES.ADMIN,
+        publications,
+      };
+    }
+
+    if (authenticatedUserId === null) return readDetails(undefined, null);
+
+    return withTransaction(async (tx) => {
+      const guild = await repository.findGuildDetails(parsedGuildId.value, tx);
+      if (!guild || !guild.active || guild.closedAt != null) throw new GuildNotFoundError();
+
+      const membership = await repository.lockActiveMembershipForRead(
+        parsedGuildId.value,
+        authenticatedUserId,
+        tx,
+      );
+      return readDetails(tx, membership, guild);
+    });
+  }
+
+  /* "Suas guildas" (Início): guildas ativas das quais o usuário é membro. */
   async function listMyGuilds(params, userId) {
     const authenticatedUserId = parsePositiveId(userId);
     if (authenticatedUserId === null) throw new UnauthenticatedError();
@@ -238,7 +293,15 @@ export function createGuildService({ repository, withTransaction }) {
     return { guilds, hasMore, limit: value.limit, offset: value.offset };
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds };
+  return {
+    createGuild,
+    listGuildCategories,
+    listAvailableGuilds,
+    joinGuild,
+    leaveGuild,
+    getGuildDetails,
+    listMyGuilds,
+  };
 }
 
 const defaultService = createGuildService({
@@ -251,4 +314,5 @@ export const listGuildCategories = defaultService.listGuildCategories;
 export const listAvailableGuilds = defaultService.listAvailableGuilds;
 export const joinGuild = defaultService.joinGuild;
 export const leaveGuild = defaultService.leaveGuild;
+export const getGuildDetails = defaultService.getGuildDetails;
 export const listMyGuilds = defaultService.listMyGuilds;

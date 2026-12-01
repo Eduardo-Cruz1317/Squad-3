@@ -3,6 +3,7 @@
 
 export const GUILD_NAME_MIN_LENGTH = 3;
 export const GUILD_NAME_MAX_LENGTH = 30;
+export const GUILD_DESCRIPTION_MAX_LENGTH = 200;
 
 export const GUILD_ROLES = Object.freeze({ ADMIN: 'admin', MEMBER: 'member' });
 /** Regra: o criador da guilda torna-se Administrador. */
@@ -49,6 +50,7 @@ export const GUILD_MESSAGES = Object.freeze({
   NEW_ADMIN_SELF: 'O novo administrador deve ser outra pessoa.',
   NEW_ADMIN_NOT_MEMBER: 'O novo administrador deve ser um membro desta guilda.',
   MEMBER_INVALID: `O filtro member aceita somente "${GUILD_MEMBER_FILTER_ME}".`,
+  DESCRIPTION_INVALID: `A descrição deve ter no máximo ${GUILD_DESCRIPTION_MAX_LENGTH} caracteres.`,
 });
 
 /** NFC + espaços colapsados + trim, para que "Física  Básica " e "Física Básica" sejam o mesmo nome. */
@@ -85,8 +87,13 @@ export function validateGuildInput(payload) {
   const categoryId = parsePositiveId(input.categoryId);
   if (categoryId === null) errors.categoryId = GUILD_MESSAGES.CATEGORY_REQUIRED;
 
+  const description = input.description === undefined ? '' : input.description;
+  if (typeof description !== 'string' || description.length > GUILD_DESCRIPTION_MAX_LENGTH) {
+    errors.description = GUILD_MESSAGES.DESCRIPTION_INVALID;
+  }
+
   if (Object.keys(errors).length > 0) return { value: null, errors };
-  return { value: { name: normalizeGuildName(input.name), categoryId }, errors: null };
+  return { value: { name: normalizeGuildName(input.name), categoryId, description: description.trim() }, errors: null };
 }
 
 /**

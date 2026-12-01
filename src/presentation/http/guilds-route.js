@@ -8,6 +8,7 @@
 // quem valida é a Camada 2 e o erro volta como VALIDATION_ERROR.
 import {
   createGuild as defaultCreateGuild,
+  getGuildDetails as defaultGetGuildDetails,
   listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
   listMyGuilds as defaultListMyGuilds,
@@ -19,6 +20,8 @@ const STATUS_BY_CODE = Object.freeze({
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
   GUILD_NAME_ALREADY_USED: 409,
+  GUILD_NOT_FOUND: 404,
+  NOT_GUILD_MEMBER: 403,
 });
 
 const BODY_ERRORS = Object.freeze({
@@ -50,6 +53,7 @@ export function createGuildsRoute({
   listGuildCategories = defaultListGuildCategories,
   listAvailableGuilds = defaultListAvailableGuilds,
   listMyGuilds = defaultListMyGuilds,
+  getGuildDetails = defaultGetGuildDetails,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -103,5 +107,23 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories, list };
+  /** GET /api/v1/guilds/:id -> 200 | 400 | 401 | 404 | 500 */
+  async function details({ method, headers, id } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const authorization = headers?.authorization ?? headers?.Authorization;
+      const userId = authorization === undefined || authorization === null || authorization === ''
+        ? null
+        : await requireUser(headers);
+      return json(
+        200,
+        await getGuildDetails(id, userId),
+        { 'Cache-Control': 'no-store' },
+      );
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  return { create, categories, list, details };
 }

@@ -11,9 +11,21 @@ classDiagram
     class ProgressoUsuario
   }
   namespace Squad3 {
-    class Guilda
+    class Guilda {
+      +id: number
+      +nome: string
+      +descricao: string
+      +ativa: boolean
+      +encerradaEm: Date?
+    }
     class VinculoGuilda
-    class Publicacao
+    class Publicacao {
+      +id: number
+      +guildaId: number?
+      +autorId: number
+      +conteudo: string
+      +criadaEm: Date
+    }
     class Comentario
   }
   namespace Squad4 {

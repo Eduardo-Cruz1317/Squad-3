@@ -81,3 +81,13 @@ exports.guilds = (req, res) =>
 /** GET /api/v1/guild-categories */
 exports.categories = (req, res) =>
   run(res, (route) => route.categories({ method: req.method, headers: req.headers }));
+
+/** GET /api/v1/guilds/:id */
+exports.guildDetails = (req, res, id) =>
+  run(res, (route) =>
+    route.details({
+      method: req.method,
+      headers: req.headers,
+      id: id ?? req.query?.id,
+    }),
+  );

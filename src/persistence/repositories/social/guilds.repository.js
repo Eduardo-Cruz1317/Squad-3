@@ -30,6 +30,7 @@ const toGuild = (row) => ({
   id: Number(row.id),
   name: row.name,
   categoryId: Number(row.category_id),
+  description: row.description ?? '',
   createdAt: row.created_at,
 });
 
@@ -37,6 +38,7 @@ const toGuildState = (row) => ({
   id: Number(row.id),
   name: row.name,
   active: row.active,
+  closedAt: row.closed_at,
   maxMembers: Number(row.max_members),
 });
 
@@ -96,7 +98,7 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
      FROM guilds g
      JOIN categories c ON c.id = g.category_id
      LEFT JOIN guild_memberships m ON m.guild_id = g.id AND m.status = 'ATIVO'
-     WHERE g.active = TRUE AND g.is_public = TRUE
+     WHERE g.active = TRUE AND g.closed_at IS NULL AND g.is_public = TRUE
        AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
      GROUP BY g.id, c.name
      ORDER BY g.created_at DESC, g.id DESC
@@ -141,7 +143,7 @@ export async function findMemberGuilds({ userId, search, limit, offset, membersP
      FROM guild_memberships me
      JOIN guilds g ON g.id = me.guild_id
      JOIN categories c ON c.id = g.category_id
-     WHERE me.user_id = $1 AND g.active = TRUE
+     WHERE me.user_id = $1 AND g.active = TRUE AND g.closed_at IS NULL
        AND ($2::text IS NULL OR g.name ILIKE '%' || $2 || '%')
      ORDER BY me.joined_at DESC, g.id DESC
      LIMIT $3 OFFSET $4`,
@@ -157,13 +159,13 @@ export async function findMemberGuilds({ userId, search, limit, offset, membersP
  * O vínculo nasce com o DEFAULT 'ATIVO' da coluna `status`.
  */
 export async function createGuildWithAdmin(tx, guildData, userId) {
-  const { name, categoryId, adminRole } = guildData;
+  const { name, categoryId, description = '', adminRole } = guildData;
   if (!adminRole) throw new TypeError('guildData.adminRole é obrigatório.');
 
   try {
     const rows = await tx.unsafe(
-      'INSERT INTO guilds (name, category_id) VALUES ($1, $2) RETURNING id, name, category_id, created_at',
-      [name, categoryId],
+      'INSERT INTO guilds (name, category_id, description) VALUES ($1, $2, $3) RETURNING id, name, category_id, description, created_at',
+      [name, categoryId, description],
     );
     const guild = rows[0];
     await tx.unsafe(
@@ -182,7 +184,10 @@ export async function createGuildWithAdmin(tx, guildData, userId) {
 
 /** Estado da guilda (existência, ativa, limite de membros). null se não existir. */
 export async function findGuildById(guildId, db = getPool()) {
-  const rows = await db.unsafe('SELECT id, name, active, max_members FROM guilds WHERE id = $1', [guildId]);
+  const rows = await db.unsafe(
+    'SELECT id, name, active, closed_at, max_members FROM guilds WHERE id = $1',
+    [guildId],
+  );
   return rows[0] ? toGuildState(rows[0]) : null;
 }
 
@@ -192,16 +197,73 @@ export async function findGuildById(guildId, db = getPool()) {
  */
 export async function lockGuildForUpdate(guildId, tx) {
   const rows = await tx.unsafe(
-    'SELECT id, name, active, max_members FROM guilds WHERE id = $1 FOR UPDATE',
+    'SELECT id, name, active, closed_at, max_members FROM guilds WHERE id = $1 FOR UPDATE',
     [guildId],
   );
   return rows[0] ? toGuildState(rows[0]) : null;
+}
+
+/** Dados públicos da guilda e total de vínculos ativos. */
+export async function findGuildDetails(guildId, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT g.id, g.name, g.description, g.category_id, c.name AS category_name,
+            g.active, g.closed_at, g.created_at,
+            (SELECT COUNT(*)::int FROM guild_memberships m
+              WHERE m.guild_id = g.id AND m.status = 'ATIVO') AS member_count
+       FROM guilds g
+       JOIN categories c ON c.id = g.category_id
+      WHERE g.id = $1`,
+    [guildId],
+  );
+  const row = rows[0];
+  return row
+    ? {
+        id: Number(row.id),
+        name: row.name,
+        description: row.description,
+        categoryId: Number(row.category_id),
+        categoryName: row.category_name,
+        active: row.active,
+        closedAt: row.closed_at,
+        createdAt: row.created_at,
+        memberCount: Number(row.member_count),
+      }
+    : null;
+}
+
+/** Publicações vinculadas à guilda, ordenadas de forma determinística. */
+export async function listGuildPublications(guildId, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT id, author_id, content, created_at
+       FROM publications
+      WHERE guild_id = $1
+      ORDER BY created_at DESC, id DESC`,
+    [guildId],
+  );
+  return rows.map((row) => ({
+    id: Number(row.id),
+    authorId: Number(row.author_id),
+    content: row.content,
+    createdAt: row.created_at,
+  }));
 }
 
 /** Vínculo do usuário com a guilda (qualquer status). null se nunca participou. */
 export async function findMembership(guildId, userId, db = getPool()) {
   const rows = await db.unsafe(
     'SELECT guild_id, user_id, role, status, joined_at FROM guild_memberships WHERE guild_id = $1 AND user_id = $2',
+    [guildId, userId],
+  );
+  return rows[0] ? toMembership(rows[0]) : null;
+}
+
+/** Bloqueia o vínculo ativo enquanto as publicações privadas são lidas na mesma transação. */
+export async function lockActiveMembershipForRead(guildId, userId, tx) {
+  const rows = await tx.unsafe(
+    `SELECT guild_id, user_id, role, status, joined_at
+       FROM guild_memberships
+      WHERE guild_id = $1 AND user_id = $2 AND status = 'ATIVO'
+      FOR SHARE`,
     [guildId, userId],
   );
   return rows[0] ? toMembership(rows[0]) : null;
