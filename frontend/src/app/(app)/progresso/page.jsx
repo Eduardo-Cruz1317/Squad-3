@@ -29,7 +29,12 @@ export default function Page() {
         <h1>Meu Progresso</h1>
         <p>Quests concluídas por você, da mais recente para a mais antiga.</p>
       </header>
-      {carregando ? <p role="status">Carregando suas quests...</p> : null}
+      {carregando ? (
+        <div role="status" aria-label="Carregando suas quests" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-muted, #666)' }}>
+          <span aria-hidden="true" style={{ width: 20, height: 20, border: '3px solid var(--color-line, #ddd)', borderTopColor: 'var(--color-primary, #555)', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+          <span>Carregando suas quests...</span>
+        </div>
+      ) : null}
       {!carregando && erro ? (
         <div role="alert"><p>{erro}</p><Button href="/login">Ir para o login</Button></div>
       ) : null}
