@@ -8,6 +8,7 @@ const feedHttp = require('../api/_lib/feed-http');
 const questsHttp = require('../api/_lib/quests-http');
 const currentUserHttp = require('../api/v1/users/me');
 const currentUserProgressHttp = require('../api/v1/users/me/progress');
+const betterAuthHttp = require('../api/auth');
 
 const backendRoot = __dirname;
 const frontendRoot = resolve(backendRoot, '..', 'frontend', 'out');
@@ -156,6 +157,15 @@ const contentTypes = {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) {
+    try {
+      await betterAuthHttp(req, res);
+    } catch (error) {
+      console.error('Questify Better Auth request failed:', { code: error.code || 'INTERNAL_ERROR', error });
+      sendJson(res, 500, { message: 'Erro interno do servidor.' });
+    }
+    return;
+  }
   if (url.pathname === '/api/v1/users/me') return currentUserHttp(req, res);
   if (url.pathname === '/api/v1/users/me/progress') return currentUserProgressHttp(req, res);
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);

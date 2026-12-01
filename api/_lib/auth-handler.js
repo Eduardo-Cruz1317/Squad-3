@@ -82,7 +82,7 @@ module.exports = function createAuthHandler(action) {
         const users = await sql`
           INSERT INTO users (name, email, password_hash)
           VALUES (${name}, ${email}, ${passwordHash(password)})
-          RETURNING id, name, email
+          RETURNING id, name, email, role
         `;
         const user = users[0];
         return json(response, 201, { id: Number(user.id), name: user.name, email: user.email });
@@ -94,7 +94,7 @@ module.exports = function createAuthHandler(action) {
 
     const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
     const password = payload.password;
-    const users = await sql`SELECT id, name, email, password_hash FROM users WHERE email = ${email} LIMIT 1`;
+    const users = await sql`SELECT id, name, email, password_hash, role FROM users WHERE email = ${email} LIMIT 1`;
     const user = users[0];
     if (!user || typeof password !== 'string' || !verifyPassword(password, user.password_hash)) {
       return json(response, 401, { message: 'E-mail ou senha inválidos.' });
@@ -107,7 +107,7 @@ module.exports = function createAuthHandler(action) {
     return json(response, 200, {
       accessToken: token,
       refreshToken: token,
-      user: { id: Number(user.id), name: user.name, email: user.email },
+      user: { id: Number(user.id), name: user.name, email: user.email, role: user.role },
     });
     } catch (error) {
       const code = error.message?.startsWith('Defina SUPABASE_DB_URL')

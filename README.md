@@ -201,6 +201,35 @@ apresenta erros HTTP e redireciona após a resposta `201`.
 
 ---
 
+## Login com Google
+
+O botão Google usa Better Auth com SQL direto pelo driver `postgres` já usado pelo
+projeto. O login tradicional continua em `/api/auth/login` e `/api/auth/register`, atendido
+pela mesma função catch-all que Better Auth usa; após o callback do Google,
+`/api/auth/exchange` converte a sessão em token Bearer compatível com as APIs
+existentes. Isso mantém o número de funções Serverless dentro do limite do plano
+Hobby.
+
+1. Copie `.env.example` para `.env` e preencha `BETTER_AUTH_SECRET` (segredo
+   aleatório com pelo menos 32 caracteres), `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET` e `SUPABASE_DB_URL`.
+   Para iniciar o backend local carregando esse arquivo, use
+   `node --env-file=.env backend/server.js`.
+2. Configure as mesmas variáveis no ambiente de produção da Vercel. Em produção,
+   `BETTER_AUTH_URL` deve ser `https://projeto-questify-alunos.vercel.app`.
+3. Execute a migration
+   `supabase/migrations/20261130000200_better_auth_google.sql` no Supabase antes de
+   habilitar o fluxo.
+4. Cadastre no Google Cloud Console o redirect URI
+   `https://projeto-questify-alunos.vercel.app/api/auth/callback/google`.
+   Para desenvolvimento local, use
+   `http://localhost:3000/api/auth/callback/google`.
+
+Arquivos `.env` são ignorados pelo Git. O `GOOGLE_CLIENT_SECRET` só deve existir
+em variáveis de ambiente do servidor, nunca em variáveis `NEXT_PUBLIC_*`.
+
+---
+
 ## 🧪 7. Testes Automatizados e Manual de Execução
 
 O projeto utiliza uma arquitetura de testes em camadas para validar tanto as regras puras de negócio quanto os fluxos completos da interface do usuário, sem depender de um banco de dados externo durante a execução local ou em CI.
