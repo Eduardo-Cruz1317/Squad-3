@@ -7,8 +7,20 @@ export const GUILD_NAME_MAX_LENGTH = 30;
 export const GUILD_ROLES = Object.freeze({ ADMIN: 'admin', MEMBER: 'member' });
 /** Regra: o criador da guilda torna-se Administrador. */
 export const GUILD_CREATOR_ROLE = GUILD_ROLES.ADMIN;
+/** Regra: quem ingressa entra como membro comum. */
+export const GUILD_JOINER_ROLE = GUILD_ROLES.MEMBER;
 
-export const GUILD_ERROR_CODES = Object.freeze({ NAME_ALREADY_USED: 'GUILD_NAME_ALREADY_USED' });
+export const GUILD_MEMBERSHIP_STATUS = Object.freeze({ ACTIVE: 'ATIVO', INACTIVE: 'INATIVO' });
+
+export const GUILD_ERROR_CODES = Object.freeze({
+  NAME_ALREADY_USED: 'GUILD_NAME_ALREADY_USED',
+  GUILD_NOT_FOUND: 'GUILD_NOT_FOUND',
+  ALREADY_MEMBER: 'ALREADY_MEMBER',
+  GUILD_FULL: 'GUILD_FULL',
+  NOT_GUILD_MEMBER: 'NOT_GUILD_MEMBER',
+  SOLE_ADMIN_CANNOT_LEAVE: 'SOLE_ADMIN_CANNOT_LEAVE',
+  NEW_ADMIN_REQUIRED: 'NEW_ADMIN_REQUIRED',
+});
 
 // Issue "Visualizar guildas disponíveis": página de até 20 guildas por vez.
 export const GUILD_LISTING_DEFAULT_LIMIT = 20;
@@ -25,6 +37,17 @@ export const GUILD_MESSAGES = Object.freeze({
   NAME_ALREADY_USED: 'Este nome de guilda já está em uso, escolha outro.',
   LIMIT_INVALID: `O limite deve ser um número inteiro entre 1 e ${GUILD_LISTING_MAX_LIMIT}.`,
   OFFSET_INVALID: 'O offset deve ser um número inteiro maior ou igual a 0.',
+  GUILD_ID_INVALID: 'O identificador da guilda deve ser um número inteiro positivo.',
+  GUILD_NOT_FOUND: 'Guilda não encontrada.',
+  ALREADY_MEMBER: 'Você já participa desta guilda.',
+  GUILD_FULL: 'Guilda Lotada',
+  NOT_GUILD_MEMBER: 'Você não é membro desta guilda.',
+  SOLE_ADMIN_CANNOT_LEAVE:
+    'Você é o único membro e administrador. Para encerrar a guilda, é preciso apagá-la.',
+  NEW_ADMIN_REQUIRED: 'Escolha o novo administrador antes de sair da guilda.',
+  NEW_ADMIN_INVALID: 'O novo administrador deve ser um identificador numérico positivo.',
+  NEW_ADMIN_SELF: 'O novo administrador deve ser outra pessoa.',
+  NEW_ADMIN_NOT_MEMBER: 'O novo administrador deve ser um membro desta guilda.',
   MEMBER_INVALID: `O filtro member aceita somente "${GUILD_MEMBER_FILTER_ME}".`,
 });
 
@@ -101,6 +124,65 @@ export function validateListAvailableGuildsInput(params) {
   return { value: { search, limit, offset }, errors: null };
 }
 
+// ---------------------------------------------------------------------------
+// Ingressar na guilda
+// ---------------------------------------------------------------------------
+
+/** Id da guilda vindo da URL. Retorna { value, errors }. */
+export function parseGuildId(raw) {
+  const guildId = parsePositiveId(raw);
+  return guildId === null
+    ? { value: null, errors: { id: GUILD_MESSAGES.GUILD_ID_INVALID } }
+    : { value: guildId, errors: null };
+}
+
+/** Regra: o ingresso é bloqueado quando o limite de membros ATIVOS é atingido. */
+export function isGuildFull(activeMemberCount, maxMembers) {
+  return activeMemberCount >= maxMembers;
+}
+
+// ---------------------------------------------------------------------------
+// Sair da guilda
+// ---------------------------------------------------------------------------
+
+/**
+ * Valida `{ guildId, newAdminId? }` da saída. `newAdminId` é opcional; se vier, precisa ser um id
+ * positivo e diferente de quem está saindo. Retorna { value, errors }.
+ */
+export function validateLeaveGuildInput({ guildId, newAdminId } = {}, userId) {
+  const errors = {};
+
+  const parsedGuildId = parsePositiveId(guildId);
+  if (parsedGuildId === null) errors.id = GUILD_MESSAGES.GUILD_ID_INVALID;
+
+  let parsedNewAdminId = null;
+  if (newAdminId !== undefined && newAdminId !== null) {
+    parsedNewAdminId = parsePositiveId(newAdminId);
+    if (parsedNewAdminId === null) errors.newAdminId = GUILD_MESSAGES.NEW_ADMIN_INVALID;
+    else if (parsedNewAdminId === userId) errors.newAdminId = GUILD_MESSAGES.NEW_ADMIN_SELF;
+  }
+
+  if (Object.keys(errors).length > 0) return { value: null, errors };
+  return { value: { guildId: parsedGuildId, newAdminId: parsedNewAdminId }, errors: null };
+}
+
+export const ADMIN_LEAVE_DECISION = Object.freeze({
+  BLOCK_SOLE_ADMIN: 'BLOCK_SOLE_ADMIN',
+  REQUIRE_NEW_ADMIN: 'REQUIRE_NEW_ADMIN',
+  INVALID_NEW_ADMIN: 'INVALID_NEW_ADMIN',
+  TRANSFER: 'TRANSFER',
+});
+
+/**
+ * Regra: o Administrador não pode sair sem passar a liderança ou apagar a guilda.
+ * `otherMemberIds` = ids dos demais membros ATIVOS; `newAdminId` = escolha de quem sai (ou null).
+ */
+export function decideAdminLeave({ otherMemberIds, newAdminId }) {
+  if (otherMemberIds.length === 0) return ADMIN_LEAVE_DECISION.BLOCK_SOLE_ADMIN;
+  if (newAdminId === null || newAdminId === undefined) return ADMIN_LEAVE_DECISION.REQUIRE_NEW_ADMIN;
+  if (!otherMemberIds.includes(newAdminId)) return ADMIN_LEAVE_DECISION.INVALID_NEW_ADMIN;
+  return ADMIN_LEAVE_DECISION.TRANSFER;
+}
 /**
  * Valida `{ member, search, limit, offset }` da listagem "Suas guildas".
  * `member` precisa ser "me"; os demais seguem as mesmas regras da listagem de disponíveis.

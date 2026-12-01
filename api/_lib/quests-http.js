@@ -69,20 +69,42 @@ function queryOf(req) {
 
 const QUEST_ID_IN_PATH = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/;
 
-// O plano Hobby da Vercel aceita no máximo 12 funções: /api/v1/quest-validacoes não tem arquivo próprio.
-// A vercel.json reescreve para /api/v1/quests?rota=validacoes e esta mesma função atende.
-function isValidationsRequest(req) {
+// O plano Hobby da Vercel aceita no máximo 12 funções no projeto inteiro (todas as squads).
+// Por isso as rotas do Squad 2 não têm arquivo próprio: a vercel.json reescreve cada uma para
+// /api/v1/quests?rota=<nome> e esta função (api/v1/quests.js) despacha. As URLs públicas não mudam:
+//   /api/v1/quest-modelos           -> rota=modelos
+//   /api/v1/quest-categories        -> rota=categorias
+//   /api/v1/quests/<id>/concluir    -> rota=concluir&id=<id>
+//   /api/v1/quest-validacoes        -> rota=validacoes
+// No servidor local (backend/server.js) cada caminho chama o handler direto; o despacho por caminho
+// abaixo também cobre esse caso.
+const ROUTE_BY_PATH = [
+  [/^\/api\/v1\/quest-modelos\/?$/, 'modelos'],
+  [/^\/api\/v1\/quest-categories\/?$/, 'categorias'],
+  [/^\/api\/v1\/quest-validacoes\/?$/, 'validacoes'],
+  [/^\/api\/v1\/quests\/[^/]+\/concluir\/?$/, 'concluir'],
+];
+
+function routeOf(req) {
   const url = new URL(req.url || '/', 'http://localhost');
-  return req.query?.rota === 'validacoes' || url.searchParams.get('rota') === 'validacoes'
-    || /^\/api\/v1\/quest-validacoes\/?$/.test(url.pathname);
+  const fromQuery = req.query?.rota ?? url.searchParams.get('rota');
+  if (fromQuery) return String(fromQuery);
+  return ROUTE_BY_PATH.find(([pattern]) => pattern.test(url.pathname))?.[1] ?? 'quests';
 }
 
-/** GET (lista) e POST (cria) em /api/v1/quests — e a fila/decisão do monitor via rewrite. */
+/**
+ * Função única do Squad 2 na Vercel (api/v1/quests.js).
+ * GET (lista) e POST (cria) em /api/v1/quests; as demais rotas chegam pelo rewrite.
+ */
 exports.quests = (req, res) => {
-  if (isValidationsRequest(req)) return exports.validations(req, res);
-  return run(res, async (route) => {
+  const route = routeOf(req);
+  if (route === 'modelos') return exports.modelos(req, res);
+  if (route === 'categorias') return exports.categories(req, res);
+  if (route === 'validacoes') return exports.validations(req, res);
+  if (route === 'concluir') return exports.complete(req, res);
+  return run(res, async (core) => {
     const parsed = req.method === 'POST' ? await readBody(req) : {};
-    return route.quests({ method: req.method, headers: req.headers, query: queryOf(req), ...parsed });
+    return core.quests({ method: req.method, headers: req.headers, query: queryOf(req), ...parsed });
   });
 };
 
@@ -92,12 +114,13 @@ exports.modelos = (req, res) =>
 
 /**
  * PATCH /api/v1/quests/<id>/concluir
- * O id vem do 3º argumento (servidor local), de `req.query.id` (rota dinâmica da Vercel) ou do caminho.
+ * O id vem do 3º argumento (servidor local), de `id` na query (rewrite da Vercel) ou do caminho.
  */
 exports.complete = (req, res, id) =>
   run(res, (route) => {
-    const pathId = QUEST_ID_IN_PATH.exec(new URL(req.url || '/', 'http://localhost').pathname)?.[1];
-    const questId = id ?? req.query?.id ?? pathId;
+    const url = new URL(req.url || '/', 'http://localhost');
+    const pathId = QUEST_ID_IN_PATH.exec(url.pathname)?.[1];
+    const questId = id ?? req.query?.id ?? url.searchParams.get('id') ?? pathId;
     return route.complete({ method: req.method, headers: req.headers, params: { id: questId } });
   });
 

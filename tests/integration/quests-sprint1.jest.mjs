@@ -3,7 +3,7 @@
 // Só roda se existir DATABASE_URL_TEST apontando para um PostgreSQL LOCAL já migrado (auth + 002 + 006 + 007 + 008),
 // por exemplo o PGlite em memória (porta 5434):
 //   DATABASE_URL_TEST=postgres://postgres@127.0.0.1:5434/postgres npm run test:jest -- tests/integration
-// Nunca usa SUPABASE_DB_URL/DATABASE_URL: estas são trocadas pela URL de teste antes de importar o pool.
+// Nunca usa POSTGRES_URL/SUPABASE_DB_URL/DATABASE_URL: são removidas/trocadas pela URL de teste antes de importar o pool.
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals';
 
 const TEST_URL = process.env.DATABASE_URL_TEST;
@@ -26,6 +26,7 @@ const userIds = [];
 if (TEST_URL) {
   // Antes de importar o pool: a conexão é decidida na primeira chamada de getPool().
   delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL; // a da integração da Vercel teria prioridade sobre a de teste
   process.env.SUPABASE_DB_URL = TEST_URL;
   process.env.DATABASE_SSL = 'disable';
   // PGlite atende todas as conexões na mesma sessão: com 1 conexão as transações não se misturam.
@@ -51,9 +52,11 @@ async function newUser(label) {
 const createFromTemplate = (userId, code, extra = {}) =>
   service.createQuest({ templateId: templatesByCode[code].id, title: `Quest ${code}`, deadline: inDays(5), ...extra }, userId);
 
-// Toda quest nasce aguardando: para testar a conclusão, o monitor de teste aprova antes (fluxo real).
+// Quest de guilda nasce aguardando: para testar a conclusão, o monitor de teste aprova antes (fluxo real).
+// Quest comum não precisa de validação e volta como foi criada.
 async function createApproved(userId, code, extra = {}) {
   const quest = await createFromTemplate(userId, code, extra);
+  if (quest.validationStatus !== 'aguardando') return quest;
   await validationService.decideValidation(monitorId, { questId: quest.id, decisao: 'aprovada' });
   return { ...quest, validationStatus: 'aprovada' };
 }
@@ -121,10 +124,10 @@ suite('Quests Sprint 1 — banco real', () => {
   });
 
   describe('criar quest', () => {
-    test('individual: pendente, aguardando o monitor, XP do modelo, dono da sessão', async () => {
+    test('individual: pendente, sem validação, XP do modelo, dono da sessão', async () => {
       const userId = await newUser('criar');
       const quest = await createFromTemplate(userId, 'LISTA_EXERC');
-      expect(quest).toMatchObject({ userId, status: 'pendente', xp: 25, difficulty: 'media', isGuild: false, guildId: null, validationStatus: 'aguardando' });
+      expect(quest).toMatchObject({ userId, status: 'pendente', xp: 25, difficulty: 'media', isGuild: false, guildId: null, validationStatus: 'nao_requerida' });
       expect(quest.category.name).toBe('Lista');
     });
 
@@ -136,11 +139,11 @@ suite('Quests Sprint 1 — banco real', () => {
       expect(rows.map((r) => [Number(r.user_id), Number(r.guild_id)])).toEqual([[userId, 77]]);
     });
 
-    test('Horas Complementares exige duração e nasce aguardando', async () => {
+    test('Horas Complementares exige duração; individual não precisa de validação', async () => {
       const userId = await newUser('hc');
       await expect(createFromTemplate(userId, 'HORAS_COMPLEMENTARES_REGISTRAR')).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
       const quest = await createFromTemplate(userId, 'HORAS_COMPLEMENTARES_REGISTRAR', { durationHours: 2.5 });
-      expect(quest).toMatchObject({ durationHours: 2.5, validationStatus: 'aguardando' });
+      expect(quest).toMatchObject({ durationHours: 2.5, validationStatus: 'nao_requerida' });
     });
 
     test('modelo inexistente -> NOT_FOUND', async () => {
@@ -305,7 +308,7 @@ suite('Quests Sprint 1 — banco real', () => {
 
     test('aprovar grava quem, quando e libera a conclusão; aluno não aprova', async () => {
       const owner = await newUser('val-dono');
-      const quest = await createFromTemplate(owner, 'LISTA_EXERC');
+      const quest = await createFromTemplate(owner, 'LISTA_EXERC', { guildId: 3 });
       await expect(service.completeQuest(owner, quest.id, 'chave-val-antes-1')).rejects.toMatchObject({ code: 'VALIDATION_PENDING' });
       await expect(validationService.decideValidation(owner, { questId: quest.id, decisao: 'aprovada' })).rejects.toMatchObject({ code: 'NOT_MONITOR' });
 
@@ -315,12 +318,12 @@ suite('Quests Sprint 1 — banco real', () => {
       expect(Number(row.validated_by)).toBe(monitorId);
       expect(row.validated_at).toBeTruthy();
 
-      await expect(service.completeQuest(owner, quest.id, 'chave-val-depois-1')).resolves.toMatchObject({ xpAwarded: 25 });
+      await expect(service.completeQuest(owner, quest.id, 'chave-val-depois-1')).resolves.toMatchObject({ xpAwarded: 75 }); // guilda: XP x3
     });
 
     test('recusar grava o motivo, mantém bloqueada e o aluno vê o motivo na lista', async () => {
       const owner = await newUser('val-recusa');
-      const quest = await createFromTemplate(owner, 'PROVA_ESTUDO');
+      const quest = await createFromTemplate(owner, 'PROVA_ESTUDO', { guildId: 3 });
       await validationService.decideValidation(monitorId, { questId: quest.id, decisao: 'rejeitada', motivo: 'Faltou o comprovante' });
       await expect(service.completeQuest(owner, quest.id, 'chave-val-recusa1')).rejects.toMatchObject({ code: 'VALIDATION_PENDING' });
       const [listed] = await service.listQuests(owner);
@@ -331,9 +334,9 @@ suite('Quests Sprint 1 — banco real', () => {
 
     test('fila: só aguardando, no prazo, sem as do próprio monitor; nome do aluno incluso', async () => {
       const owner = await newUser('Fila Dono');
-      const mine = await createFromTemplate(monitorId, 'LISTA_EXERC');
-      const waiting = await createFromTemplate(owner, 'LISTA_EXERC', { title: 'Na fila' });
-      const expired = await createFromTemplate(owner, 'LISTA_EXERC', { title: 'Vencida' });
+      const mine = await createFromTemplate(monitorId, 'LISTA_EXERC', { guildId: 3 });
+      const waiting = await createFromTemplate(owner, 'LISTA_EXERC', { title: 'Na fila', guildId: 3 });
+      const expired = await createFromTemplate(owner, 'LISTA_EXERC', { title: 'Vencida', guildId: 3 });
       await pool().unsafe("UPDATE quests SET deadline = NOW() - INTERVAL '1 minute' WHERE id = $1", [expired.id]);
 
       const queue = await validationService.listPendingValidations(monitorId);
@@ -348,13 +351,23 @@ suite('Quests Sprint 1 — banco real', () => {
     test('dois monitores ao mesmo tempo: só uma decisão vale', async () => {
       const owner = await newUser('val-corrida');
       const otherMonitor = await newMonitor('monitor-2');
-      const quest = await createFromTemplate(owner, 'LISTA_EXERC');
+      const quest = await createFromTemplate(owner, 'LISTA_EXERC', { guildId: 3 });
       const results = await Promise.allSettled([
         validationService.decideValidation(monitorId, { questId: quest.id, decisao: 'aprovada' }),
         validationService.decideValidation(otherMonitor, { questId: quest.id, decisao: 'rejeitada', motivo: 'Não' }),
       ]);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(results.find((r) => r.status === 'rejected').reason).toMatchObject({ code: 'VALIDATION_ALREADY_DECIDED' });
+    });
+
+    test('quest comum não entra na fila e conclui sem monitor', async () => {
+      const owner = await newUser('val-comum');
+      const quest = await createFromTemplate(owner, 'LISTA_EXERC');
+      expect(quest.validationStatus).toBe('nao_requerida');
+      expect((await validationService.listPendingValidations(monitorId)).map((q) => q.id)).not.toContain(quest.id);
+      await expect(validationService.decideValidation(monitorId, { questId: quest.id, decisao: 'aprovada' }))
+        .rejects.toMatchObject({ code: 'VALIDATION_NOT_AWAITING' });
+      await expect(service.completeQuest(owner, quest.id, 'chave-val-comum-01')).resolves.toMatchObject({ xpAwarded: 25 });
     });
 
     test('a migração 008 é idempotente e não altera quests antigas', async () => {
