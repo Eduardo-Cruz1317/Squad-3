@@ -3,6 +3,8 @@
 // Serve tanto as funções da Vercel (api/v1/*) quanto o backend/server.js local.
 // O núcleo é ESM; aqui (CommonJS) ele é carregado com import() dinâmico.
 
+const feedHttp = require('./feed-http');
+
 const MAX_BODY_BYTES = 16_384; // mesmo limite do auth-handler
 
 let routePromise;
@@ -66,9 +68,16 @@ async function run(res, handle) {
   }
 }
 
-/** GET (listar, Issue "Visualizar guildas disponíveis") ou POST (criar) /api/v1/guilds */
-exports.guilds = (req, res) =>
-  run(res, async (route) => {
+/**
+ * GET (listar, Issue "Visualizar guildas disponíveis") ou POST (criar) /api/v1/guilds.
+ * Também atende o feed (/api/v1/feed e /api/v1/feed/posts) via rewrite da vercel.json,
+ * para não criar outra função da Vercel (limite de 12) — ver api/_lib/feed-http.js.
+ */
+exports.guilds = (req, res) => {
+  const feedRoute = feedHttp.feedRouteOf(req);
+  if (feedRoute === 'feed') return feedHttp.feed(req, res);
+  if (feedRoute === 'feed-posts') return feedHttp.posts(req, res);
+  return run(res, async (route) => {
     if (req.method === 'GET') {
       return route.list({ method: req.method, headers: req.headers, query: parseQuery(req) });
     }
@@ -77,6 +86,7 @@ exports.guilds = (req, res) =>
     }
     return { status: 405, headers: { Allow: 'GET, POST' }, body: { code: 'METHOD_NOT_ALLOWED', message: 'Método não permitido.' } };
   });
+};
 
 /** GET /api/v1/guild-categories */
 exports.categories = (req, res) =>

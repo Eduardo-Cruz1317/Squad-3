@@ -86,6 +86,29 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
   return { guilds: rows.slice(0, limit).map(toAvailableGuild), hasMore };
 }
 
+/**
+ * Guildas sugeridas no feed vazio ("Guildas em alta"). Não inventa ranking de popularidade:
+ * lista as guildas disponíveis (mesmo filtro `active`/`is_public` da descoberta, colunas de
+ * 004_guild_discovery.sql) da mais recente para a mais antiga, com o total de membros.
+ * `excludeMemberId` (opcional) tira as guildas de que esse usuário já participa.
+ */
+export async function findSuggestedGuilds(limit, { excludeMemberId = null } = {}, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT g.id, g.name, g.category_id, c.name AS category_name, g.created_at,
+            (SELECT COUNT(*)::int FROM guild_memberships m WHERE m.guild_id = g.id) AS member_count
+     FROM guilds g
+     JOIN categories c ON c.id = g.category_id
+     WHERE g.active = TRUE AND g.is_public = TRUE
+       AND ($2::bigint IS NULL OR NOT EXISTS (
+         SELECT 1 FROM guild_memberships me WHERE me.guild_id = g.id AND me.user_id = $2
+       ))
+     ORDER BY g.created_at DESC, g.id DESC
+     LIMIT $1`,
+    [limit, excludeMemberId],
+  );
+  return rows.map(toAvailableGuild);
+}
+
 const toMemberGuild = (row) => ({
   id: Number(row.id),
   name: row.name,

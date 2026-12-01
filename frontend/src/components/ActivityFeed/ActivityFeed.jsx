@@ -3,8 +3,10 @@
 import { useId, useRef, useState } from 'react';
 import Avatar from '@/components/Avatar/Avatar';
 import Button from '@/components/Button/Button';
+import FeedRecommendations from '@/components/FeedRecommendations/FeedRecommendations';
 import Tag from '@/components/Tag/Tag';
-import { ChallengeIcon, ClockIcon, CommentIcon, HeartIcon } from '@/components/icons';
+import { ChallengeIcon, ClockIcon, CommentIcon, HeartIcon, RefreshIcon } from '@/components/icons';
+import { formatRelativeTime } from '@/lib/relativeTime';
 import { acceptChallenge, addComment, setLiked } from '@/services/feed';
 import styles from './ActivityFeed.module.css';
 
@@ -24,7 +26,12 @@ function ItemHeader({ item, children }) {
       <Avatar initials={item.author.initials} tone={item.author.tone} size="md" />
       <div className={styles.author}>
         <p className={styles.authorName}>{item.author.name}</p>
-        <p className={styles.authorAction}>{item.action} · {item.time}</p>
+        <p className={styles.authorAction}>
+          {item.action} ·{' '}
+          {item.createdAt
+            ? <time dateTime={item.createdAt}>{formatRelativeTime(item.createdAt)}</time>
+            : item.time}
+        </p>
       </div>
       {children}
     </div>
@@ -91,6 +98,8 @@ function PostCard({ item, onChange }) {
   const [feedback, setFeedback] = useState('');
   const commentButtonRef = useRef(null);
   const formId = useId();
+  // Curtidas/comentários ainda não têm backend: só aparecem em itens que trazem esses dados.
+  const interactive = typeof item.likes === 'number';
 
   async function toggleLike() {
     const liked = !item.liked;
@@ -131,31 +140,33 @@ function PostCard({ item, onChange }) {
           {item.tags.map((tag) => <Tag key={tag.label} tone={tag.tone}>{tag.label}</Tag>)}
         </div>
       )}
-      <div className={styles.interactions}>
-        <button
-          type="button"
-          className={`${styles.interaction} ${item.liked ? styles.liked : ''}`}
-          aria-pressed={item.liked}
-          onClick={toggleLike}
-        >
-          <HeartIcon filled={item.liked} />
-          <span className={styles.count}>{item.likes}</span>
-          <span className="visually-hidden"> curtidas. Curtir publicação de {item.author.name}</span>
-        </button>
-        <button
-          ref={commentButtonRef}
-          type="button"
-          className={styles.interaction}
-          aria-expanded={commentOpen}
-          aria-controls={formId}
-          onClick={() => { setCommentOpen((open) => !open); setFeedback(''); }}
-        >
-          <CommentIcon />
-          <span>{commentsLabel(item.comments)}</span>
-          <span className="visually-hidden">. Comentar publicação de {item.author.name}</span>
-        </button>
-      </div>
-      {commentOpen && (
+      {interactive && (
+        <div className={styles.interactions}>
+          <button
+            type="button"
+            className={`${styles.interaction} ${item.liked ? styles.liked : ''}`}
+            aria-pressed={item.liked}
+            onClick={toggleLike}
+          >
+            <HeartIcon filled={item.liked} />
+            <span className={styles.count}>{item.likes}</span>
+            <span className="visually-hidden"> curtidas. Curtir publicação de {item.author.name}</span>
+          </button>
+          <button
+            ref={commentButtonRef}
+            type="button"
+            className={styles.interaction}
+            aria-expanded={commentOpen}
+            aria-controls={formId}
+            onClick={() => { setCommentOpen((open) => !open); setFeedback(''); }}
+          >
+            <CommentIcon />
+            <span>{commentsLabel(item.comments)}</span>
+            <span className="visually-hidden">. Comentar publicação de {item.author.name}</span>
+          </button>
+        </div>
+      )}
+      {interactive && commentOpen && (
         <form id={formId} className={styles.commentForm} onSubmit={submitComment}>
           <label htmlFor={`${formId}-campo`} className="visually-hidden">Escreva um comentário</label>
           <input
@@ -178,8 +189,13 @@ function PostCard({ item, onChange }) {
   );
 }
 
-/** "Atividades recentes" com filtros (Tudo / Desafios / Post) e os itens do feed. */
-export default function ActivityFeed({ items, onItemChange }) {
+/**
+ * "Atividades recentes" com filtros (Tudo / Desafios / Post) e os itens do feed.
+ * - `onRefresh`/`refreshing`: botão "Atualizar" (busca só as novidades).
+ * - `notice`: resultado da última atualização, anunciado ao leitor de tela.
+ * - `recommendations`: no feed vazio (usuário novo) mostra "Pessoas para seguir" e "Guildas em alta".
+ */
+export default function ActivityFeed({ items, onItemChange, onRefresh, refreshing = false, notice = '', recommendations = null }) {
   const [filter, setFilter] = useState('all');
   const active = FILTERS.find((option) => option.id === filter) ?? FILTERS[0];
   const visible = items.filter(active.matches);
@@ -188,6 +204,18 @@ export default function ActivityFeed({ items, onItemChange }) {
     <section className={styles.feed} aria-labelledby="atividades-titulo">
       <div className={styles.header}>
         <h2 id="atividades-titulo" className={styles.title}>Atividades recentes</h2>
+        {onRefresh && (
+          <Button
+            variant="secondary"
+            icon={<RefreshIcon />}
+            className={styles.refresh}
+            onClick={onRefresh}
+            loading={refreshing}
+            aria-label="Atualizar atividades"
+          >
+            <span className={styles.refreshLabel}>Atualizar</span>
+          </Button>
+        )}
         <div className={styles.filters} role="group" aria-label="Filtrar atividades">
           {FILTERS.map((option) => (
             <button
@@ -203,7 +231,11 @@ export default function ActivityFeed({ items, onItemChange }) {
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      <p className={styles.notice} role="status">{notice}</p>
+
+      {items.length === 0 && recommendations ? (
+        <FeedRecommendations recommendations={recommendations} />
+      ) : visible.length === 0 ? (
         <p className={styles.empty} role="status">Nenhuma atividade por aqui ainda.</p>
       ) : (
         <ul className={styles.list} role="list">

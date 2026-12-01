@@ -4,6 +4,7 @@ const { extname, resolve, sep } = require('node:path');
 const { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } = require('node:crypto');
 const getDatabase = require('../api/_lib/db');
 const guildsHttp = require('../api/_lib/guilds-http');
+const feedHttp = require('../api/_lib/feed-http');
 const questsHttp = require('../api/_lib/quests-http');
 const currentUserHttp = require('../api/v1/users/me');
 const currentUserProgressHttp = require('../api/v1/users/me/progress');
@@ -159,6 +160,8 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/v1/users/me/progress') return currentUserProgressHttp(req, res);
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);
   if (url.pathname === '/api/v1/guild-categories') return guildsHttp.categories(req, res);
+  if (url.pathname === '/api/v1/feed') return feedHttp.feed(req, res);
+  if (url.pathname === '/api/v1/feed/posts') return feedHttp.posts(req, res);
   if (url.pathname === '/api/v1/quests') return questsHttp.quests(req, res);
 
   if (url.pathname === '/api/v1/quest-modelos') return questsHttp.modelos(req, res);
