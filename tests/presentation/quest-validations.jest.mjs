@@ -1,5 +1,6 @@
 // Squad 2 — validação de quest por monitor: rota /api/v1/quest-validacoes ligada ao serviço real
-// com repositórios em memória (Jest). Regra: a quest só pode ser concluída depois que um monitor aprova.
+// com repositórios em memória (Jest). Regra: a quest de GUILDA só pode ser concluída depois que um monitor aprova;
+// a quest comum é concluída direto.
 import { describe, test, expect, jest } from '@jest/globals';
 import { createQuestsRoute } from '../../src/presentation/http/quests-route.js';
 import { createQuestService } from '../../src/business/application/quests/quest.service.js';
@@ -11,7 +12,9 @@ const ALUNO = 42;
 const OUTRO_ALUNO = 43;
 const ADMIN = 98;
 const bearer = (userId, extra = {}) => ({ authorization: `Bearer user-${userId}`, host: 'questify.app', ...extra });
-const BODY = { templateId: 1, title: 'Estudar cálculo', deadline: '2026-12-05T18:00:00-03:00' };
+// Quest de guilda (a que precisa de validação); COMUM é a individual.
+const BODY = { templateId: 1, title: 'Estudar cálculo', deadline: '2026-12-05T18:00:00-03:00', guildId: 5 };
+const COMUM = { templateId: 1, title: 'Estudar cálculo', deadline: '2026-12-05T18:00:00-03:00' };
 
 const requireUser = async (headers) => {
   const match = /^Bearer user-(\d+)$/.exec(headers?.authorization ?? '');
@@ -43,7 +46,7 @@ let keySeq = 0;
 const complete = (route, userId, id) =>
   route.complete({ method: 'PATCH', headers: bearer(userId, { 'idempotency-key': `chave-validacao-${++keySeq}` }), params: { id: String(id) } });
 
-describe('conclusão bloqueada até o monitor aprovar', () => {
+describe('quest de guilda: conclusão bloqueada até o monitor aprovar', () => {
   test('fluxo completo: cria -> aguardando (403 ao concluir) -> monitor aprova -> conclui com XP', async () => {
     const { route, stack } = wire();
     const created = await create(route, ALUNO);
@@ -61,7 +64,7 @@ describe('conclusão bloqueada até o monitor aprovar', () => {
 
     const done = await complete(route, ALUNO, 1);
     expect(done.status).toBe(200);
-    expect(done.body).toMatchObject({ xpAwarded: 50, status: 'concluida' });
+    expect(done.body).toMatchObject({ xpAwarded: 150, status: 'concluida' }); // guilda: XP x3
   });
 
   test('recusada continua bloqueada e o aluno vê o motivo na lista', async () => {
@@ -76,13 +79,18 @@ describe('conclusão bloqueada até o monitor aprovar', () => {
     expect(list.body.quests[0]).toMatchObject({ validationStatus: 'rejeitada', validationNote: 'Faltou anexar a lista resolvida' });
   });
 
-  test('quest de guilda e de Horas Complementares também esperam o monitor', async () => {
+  test('quest comum e de Horas Complementares individual não esperam o monitor nem entram na fila', async () => {
     const { route } = wire();
-    await create(route, ALUNO, { ...BODY, guildId: 5 });
-    await create(route, ALUNO, { ...BODY, templateId: 6, durationHours: 2 });
-    expect((await complete(route, ALUNO, 1)).status).toBe(403);
-    expect((await complete(route, ALUNO, 2)).status).toBe(403);
-    expect((await queue(route, MONITOR_ID)).body.quests.map((q) => q.id)).toEqual([1, 2]);
+    await create(route, ALUNO, COMUM);
+    await create(route, ALUNO, { ...COMUM, templateId: 6, durationHours: 2 });
+    await create(route, ALUNO, { ...BODY, templateId: 6, durationHours: 2 }); // HC de guilda espera
+    expect((await queue(route, MONITOR_ID)).body.quests.map((q) => q.id)).toEqual([3]);
+    expect((await complete(route, ALUNO, 1)).status).toBe(200);
+    expect((await complete(route, ALUNO, 2)).status).toBe(200);
+    expect((await complete(route, ALUNO, 3)).status).toBe(403);
+    const comum = await decide(route, MONITOR_ID, { questId: 1, decisao: 'aprovada' });
+    expect(comum.status).toBe(409);
+    expect(comum.body.code).toBe('VALIDATION_NOT_AWAITING');
   });
 });
 
@@ -113,7 +121,7 @@ describe('quem pode validar', () => {
 
   test('monitor não valida a própria quest nem a de guilda da qual participa (403 OWN_QUEST) e não as vê na fila', async () => {
     const { route, stack } = wire();
-    await create(route, MONITOR_ID); // quest 1: do monitor
+    await create(route, MONITOR_ID); // quest 1: do monitor (guilda)
     await create(route, ALUNO, { ...BODY, guildId: 5 }); // quest 2: guilda
     stack.state.participations.push({ questId: 2, userId: MONITOR_ID, guildId: 5 });
     await create(route, ALUNO); // quest 3

@@ -47,9 +47,9 @@ Documento comum às histórias do Squad 2. As histórias referenciam este arquiv
 ## 3. Domínios
 
 - `status`: `pendente | concluida | expirada` (`em_andamento` foi removido; nenhuma história o produz).
-- `validation_status`: `nao_requerida | aguardando | aprovada | rejeitada`. **Toda quest nasce `aguardando`** e só
-  pode ser concluída depois que um monitor aprova (`aprovada`). Recusada (`rejeitada`) continua bloqueada e guarda o
-  motivo em `validation_note`. `nao_requerida` só existe em quests criadas antes da migração 008 (não foram alteradas).
+- `validation_status`: `nao_requerida | aguardando | aprovada | rejeitada`. **Só quest de guilda nasce `aguardando`**
+  e só pode ser concluída depois que um monitor aprova (`aprovada`); quest comum nasce `nao_requerida` e é concluída
+  direto. Recusada (`rejeitada`) continua bloqueada e guarda o motivo em `validation_note`.
 - Papel da conta (`users.role`, migração 008): `aluno | monitor | admin`, padrão `aluno`. Monitor e admin validam.
   Ninguém valida a própria quest nem a de guilda da qual participa. Enquanto a Squad 1 não tem tela de papéis,
   o monitor é definido por SQL: `UPDATE public.users SET role = 'monitor' WHERE email = '<email>';`

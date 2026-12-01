@@ -54,12 +54,12 @@ describe('expiration-policy', () => {
 
 describe('validation-policy', () => {
   test.each([
-    [{ isGuild: false, categoryName: 'Prova' }, 'aguardando'],
-    [undefined, 'aguardando'],
+    [{ isGuild: false, categoryName: 'Prova' }, 'nao_requerida'],
+    [undefined, 'nao_requerida'],
     [{ isGuild: true, categoryName: 'Prova' }, 'aguardando'],
-    [{ isGuild: false, categoryName: 'Horas Complementares' }, 'aguardando'],
+    [{ isGuild: false, categoryName: 'Horas Complementares' }, 'nao_requerida'],
     [{ isGuild: true, categoryName: 'Horas Complementares' }, 'aguardando'],
-  ])('toda quest nasce aguardando o monitor: %p -> %s', (input, expected) => {
+  ])('só quest de guilda espera o monitor: %p -> %s', (input, expected) => {
     expect(initialValidationStatus(input)).toBe(expected);
   });
 
