@@ -32,8 +32,7 @@
 | Squad 3 | **Guilda** | Entidade | Grupo de estudo |
 | Squad 3 | **VínculoGuilda** | Entidade | Membro, papel e data |
 | Squad 3 | **ConviteGuilda** | Entidade | Convite de entrada |
-| Squad 3 | **Publicação** | Entidade | Publicação no feed: autor obrigatório, guilda opcional |
-| Squad 3 | **SeguimentoUsuário** | Entidade | Usuário que segue outro usuário (origem do feed) |
+| Squad 3 | **Publicação** | Entidade | Publicação no feed |
 | Squad 3 | **Comentário** | Entidade | Comentário |
 | Squad 3 | **Reação** | Entidade | Reação de um usuário |
 | Squad 4 | **Carteira** | Entidade | Saldo Gold não negativo |
@@ -59,10 +58,7 @@
 | Quest — ConclusãoQuest | 1 ↔ 0..* | Garantir unicidade de `(questId, usuarioId)` ou política equivalente acordada. |
 | Usuário — ProgressoUsuário | 1 ↔ 0..1 | Progressão atualizada na transação da conclusão. |
 | Guilda/Usuário — VínculoGuilda | cada 1 ↔ 0..* | Associação N:N; papel, status, data de ingresso. |
-| Usuário — Publicação | 1 ↔ 0..* | Todo post tem um autor (`publications.author_id`). |
-| Guilda — Publicação | 0..1 ↔ 0..* | Post pode ser feito em uma guilda (`guild_id` opcional); só membros publicam nela. |
-| Publicação — Comentário/Reação | 1 ↔ 0..* em cada trecho | Interações sobre a publicação. |
-| Usuário (seguidor) — SeguimentoUsuário — Usuário (seguido) | 1 ↔ 0..* em cada ponta | Auto-associação N:N (`user_follows`); PK `(follower_id, followed_id)` e ninguém segue a si mesmo. O feed reúne posts próprios, de quem o usuário segue e das guildas de que participa. |
+| Guilda — Publicação — Comentário/Reação | 1 ↔ 0..* em cada trecho | Feed organizado por guilda. |
 | Usuário — Carteira | 1 ↔ 0..1 | Uma carteira lógica por usuário. |
 | Carteira — LançamentoGold | 1 ↔ 0..* | Registro de crédito/débito; não recalcular pontos pela apresentação. |
 | Usuário/Recompensa — Resgate | cada 1 ↔ 0..* | Unicidade de `(usuarioId, chaveIdempotencia)`; limites e concorrência. |
