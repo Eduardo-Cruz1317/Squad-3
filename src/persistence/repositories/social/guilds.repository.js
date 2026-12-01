@@ -96,7 +96,7 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
      FROM guilds g
      JOIN categories c ON c.id = g.category_id
      LEFT JOIN guild_memberships m ON m.guild_id = g.id AND m.status = 'ATIVO'
-     WHERE g.active = TRUE AND g.is_public = TRUE
+     WHERE g.active = TRUE AND g.is_public = TRUE AND g.closed_at IS NULL
        AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
      GROUP BY g.id, c.name
      ORDER BY g.created_at DESC, g.id DESC
@@ -287,4 +287,27 @@ export async function updateMemberRole(tx, { guildId, userId, role }) {
     [guildId, userId, role],
   );
   return rows.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Apagar guilda (encerramento lógico via `closed_at`) — todas usam o `tx` do caso de uso
+// ---------------------------------------------------------------------------
+
+/**
+ * Busca a guilda e BLOQUEIA a linha (FOR UPDATE) até o fim da transação, devolvendo
+ * `closedAt` para a Camada 2 distinguir ativa de encerrada. null se não existir.
+ */
+export async function lockGuildForClosure(guildId, tx) {
+  const rows = await tx.unsafe('SELECT id, name, closed_at FROM guilds WHERE id = $1 FOR UPDATE', [guildId]);
+  return rows[0] ? { id: Number(rows[0].id), name: rows[0].name, closedAt: rows[0].closed_at } : null;
+}
+
+/** Encerramento lógico: preenche `closed_at`; a linha de `guilds` (e as publicações) é preservada. */
+export async function closeGuild(guildId, tx) {
+  await tx.unsafe('UPDATE guilds SET closed_at = NOW() WHERE id = $1 AND closed_at IS NULL', [guildId]);
+}
+
+/** Desvincula todos os participantes da guilda (o trigger de histórico fecha os períodos abertos). */
+export async function deleteMembershipsByGuild(guildId, tx) {
+  await tx.unsafe('DELETE FROM guild_memberships WHERE guild_id = $1', [guildId]);
 }

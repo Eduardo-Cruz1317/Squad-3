@@ -8,6 +8,7 @@
 // quem valida é a Camada 2 e o erro volta como VALIDATION_ERROR.
 import {
   createGuild as defaultCreateGuild,
+  deleteGuild as defaultDeleteGuild,
   listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
   listMyGuilds as defaultListMyGuilds,
@@ -18,6 +19,8 @@ import { requireUser as defaultRequireUser } from '../../security/require-user.j
 const STATUS_BY_CODE = Object.freeze({
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  GUILD_NOT_FOUND: 404,
   GUILD_NAME_ALREADY_USED: 409,
 });
 
@@ -50,6 +53,7 @@ export function createGuildsRoute({
   listGuildCategories = defaultListGuildCategories,
   listAvailableGuilds = defaultListAvailableGuilds,
   listMyGuilds = defaultListMyGuilds,
+  deleteGuild = defaultDeleteGuild,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -103,5 +107,20 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories, list };
+  /**
+   * DELETE /api/v1/guilds/{id} -> 204 | 400 | 401 | 403 | 404 | 500 (Issue "Apagar guilda")
+   * O id vem de `params.id`; formato do id e papel de admin são validados pela Camada 2.
+   */
+  async function remove({ method, headers, params } = {}) {
+    if (method !== 'DELETE') return methodNotAllowed('DELETE');
+    try {
+      const userId = await requireUser(headers);
+      await deleteGuild(params?.id, userId);
+      return { status: 204 }; // sem corpo
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  return { create, categories, list, remove };
 }
