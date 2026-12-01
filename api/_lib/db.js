@@ -1,13 +1,15 @@
 const postgres = require('postgres');
+// POSTGRES_URL (integração Supabase da Vercel) tem prioridade sobre SUPABASE_DB_URL: ver o módulo abaixo.
+const { resolveConnectionString, MISSING_MESSAGE } = require('../../src/persistence/postgres/connection-string.cjs');
 
 let client;
 
 module.exports = function getDatabase() {
   if (client) return client;
 
-  const connectionString = process.env.SUPABASE_DB_URL;
+  const connectionString = resolveConnectionString(process.env);
   if (!connectionString) {
-    throw new Error('Defina SUPABASE_DB_URL com a connection string do Supabase.');
+    throw new Error(MISSING_MESSAGE);
   }
 
   client = postgres(connectionString, {

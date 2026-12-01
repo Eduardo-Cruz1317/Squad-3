@@ -50,6 +50,12 @@ export const listQuests = (categoryId) => {
 
 export const createQuest = (quest) => request('/api/v1/quests', { method: 'POST', body: quest });
 
+// Validação por monitor: fila de quests aguardando e decisão (aprovar / recusar com motivo).
+export const listPendingValidations = () => request('/api/v1/quest-validacoes').then((data) => data.quests);
+
+export const decideValidation = ({ questId, decisao, motivo }) =>
+  request('/api/v1/quest-validacoes', { method: 'POST', body: { questId, decisao, motivo } }).then((data) => data.quest);
+
 // Uma Idempotency-Key nova a cada clique.
 export const completeQuest = (questId) =>
   request(`/api/v1/quests/${encodeURIComponent(questId)}/concluir`, {

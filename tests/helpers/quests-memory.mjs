@@ -18,9 +18,14 @@ export const TEMPLATES = [
   { id: 9, code: 'DESATIVADO', title: 'Modelo desativado', description: null, difficulty: 'facil', defaultXp: 5, active: false, category: CATEGORIES[3] },
 ];
 
+/** Monitor padrão dos testes (users.role = 'monitor'). */
+export const MONITOR_ID = 99;
+
 /** `clock.now` é mutável: os testes avançam o tempo para vencer prazos. */
 export function createMemoryStack({ now = new Date('2026-12-01T12:00:00Z') } = {}) {
   const clock = { now };
+  // Papel de cada conta (users.role); quem não está aqui é 'aluno'.
+  const roles = new Map([[MONITOR_ID, 'monitor']]);
   const state = { quests: [], participations: [], completions: [], progress: new Map() };
   let nextQuestId = 1;
   let nextCompletionId = 1;
@@ -110,5 +115,24 @@ export function createMemoryStack({ now = new Date('2026-12-01T12:00:00Z') } = {
     },
   };
 
-  return { clock, state, log, repository, templates, progress, withTransaction };
+  // Validação por monitor: mesma interface de validation.repository.js.
+  const validation = {
+    findUserRole: async (userId) => roles.get(userId) ?? 'aluno',
+    listAwaiting: async (_db, { validatorId }) =>
+      state.quests
+        .filter((q) => q.validationStatus === 'aguardando' && q.status === 'pendente' && new Date(q.deadline) > clock.now)
+        .filter((q) => q.userId !== validatorId
+          && !state.participations.some((p) => p.questId === q.id && p.userId === validatorId))
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt) || a.id - b.id)
+        .map((q) => ({ ...withCategory(q), owner: { id: q.userId, name: `Aluno ${q.userId}` } })),
+    recordDecision: async (_db, { questId, decision, note, validatorId }) => {
+      const quest = state.quests.find((q) => q.id === questId);
+      if (!quest || quest.validationStatus !== 'aguardando' || quest.status !== 'pendente'
+        || new Date(quest.deadline) <= clock.now) return null;
+      Object.assign(quest, { validationStatus: decision, validationNote: note, validatedBy: validatorId, validatedAt: new Date(clock.now) });
+      return withCategory(quest);
+    },
+  };
+
+  return { clock, state, log, roles, repository, templates, progress, validation, withTransaction };
 }

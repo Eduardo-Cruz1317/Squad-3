@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
-import { ApiError, completeQuest, listQuestTemplates, listQuests } from '@/components/NovaQuest/api';
+import {
+  ApiError, completeQuest, listPendingValidations, listQuestTemplates, listQuests,
+} from '@/components/NovaQuest/api';
 import { DIFICULDADES, MODO_DEMONSTRACAO } from '@/components/NovaQuest/config';
 import styles from './MinhasQuests.module.css';
 
@@ -20,9 +22,21 @@ function formatarPrazo(iso) {
   return Number.isNaN(data.getTime()) ? '—' : FORMATO_PRAZO.format(data);
 }
 
-const DICAS_VALIDACAO = {
-  aguardando: 'Aguardando validação do monitor para poder concluir.',
-  rejeitada: 'A validação foi rejeitada; esta quest não pode ser concluída.',
+// Quest de guilda precisa ser aprovada por um monitor antes de poder ser concluída.
+function dicaDeValidacao(quest) {
+  if (quest.validationStatus === 'aguardando') return 'Aguardando a validação de um monitor para poder concluir.';
+  if (quest.validationStatus === 'rejeitada') {
+    return quest.validationNote
+      ? `Recusada pelo monitor: ${quest.validationNote}`
+      : 'Recusada pelo monitor; esta quest não pode ser concluída.';
+  }
+  return '';
+}
+
+const TAG_VALIDACAO = {
+  aguardando: ['Aguardando validação', 'tagWait'],
+  aprovada: ['Validada', 'tagApproved'],
+  rejeitada: ['Recusada', 'tagRejected'],
 };
 
 function mensagemDeErro(erro) {
@@ -41,8 +55,8 @@ function CartaoQuest({ quest, onConcluida }) {
   // (ex.: concluída em outra aba ou prazo vencido): o botão trava e o card sai da lista.
   const [encerrada, setEncerrada] = useState('');
 
-  const dica = DICAS_VALIDACAO[quest.validationStatus] || '';
-  const aguardando = quest.validationStatus === 'aguardando';
+  const dica = dicaDeValidacao(quest);
+  const tagValidacao = TAG_VALIDACAO[quest.validationStatus];
   const concluida = Boolean(resultado);
 
   async function concluir() {
@@ -75,7 +89,7 @@ function CartaoQuest({ quest, onConcluida }) {
         <h2 className={styles.cardTitle}>{quest.title}</h2>
         <div className={styles.tags}>
           {quest.isGuild && <span className={`${styles.tag} ${styles.tagGuild}`}>Guilda</span>}
-          {aguardando && <span className={`${styles.tag} ${styles.tagWait}`}>Aguardando validação</span>}
+          {tagValidacao && <span className={`${styles.tag} ${styles[tagValidacao[1]]}`}>{tagValidacao[0]}</span>}
         </div>
       </div>
       {quest.description && <p className={styles.cardDesc}>{quest.description}</p>}
@@ -120,6 +134,15 @@ export default function MinhasQuests() {
   const [carregando, setCarregando] = useState(true);
   const [falha, setFalha] = useState('');
   const [semSessao, setSemSessao] = useState(false);
+  // Monitor: mostra o atalho para a fila de validação (a API responde 403 para quem não é monitor).
+  const [pendentesMonitor, setPendentesMonitor] = useState(null);
+
+  useEffect(() => {
+    if (MODO_DEMONSTRACAO) return;
+    listPendingValidations()
+      .then((fila) => setPendentesMonitor(fila.length))
+      .catch(() => setPendentesMonitor(null));
+  }, []);
 
   const tratarErro = useCallback((erro, texto) => {
     if (erro instanceof ApiError && erro.status === 401) setSemSessao(true);
@@ -168,9 +191,16 @@ export default function MinhasQuests() {
         <div className={styles.pageTitle}>
           {MODO_DEMONSTRACAO && <span className={styles.demoBadge}>Modo demonstração · nada é salvo</span>}
           <h1>Minhas quests</h1>
-          <p>Quests pendentes, por ordem de prazo.</p>
+          <p>Quests pendentes, por ordem de prazo. Quests de guilda precisam da validação de um monitor antes de serem concluídas.</p>
         </div>
-        <Button href="/quests/nova">Nova quest</Button>
+        <div className={styles.headerActions}>
+          {pendentesMonitor !== null && (
+            <Button variant="secondary" href="/validacoes">
+              Validar quests{pendentesMonitor ? ` (${pendentesMonitor})` : ''}
+            </Button>
+          )}
+          <Button href="/quests/nova">Nova quest</Button>
+        </div>
       </div>
 
       {semSessao ? (

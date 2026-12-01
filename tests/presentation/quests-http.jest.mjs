@@ -13,12 +13,17 @@ jest.unstable_mockModule('../../src/business/application/quests/quest.service.js
 jest.unstable_mockModule('../../src/business/application/quests/modelo.service.js', () => ({
   listActiveModels: jest.fn(),
 }));
+jest.unstable_mockModule('../../src/business/application/quests/validation.service.js', () => ({
+  listPendingValidations: jest.fn(),
+  decideValidation: jest.fn(),
+}));
 jest.unstable_mockModule('../../src/security/require-user.js', () => ({
   requireUser: jest.fn(),
 }));
 const service = await import('../../src/business/application/quests/quest.service.js');
 const modelService = await import('../../src/business/application/quests/modelo.service.js');
 const { requireUser } = await import('../../src/security/require-user.js');
+const validationService = await import('../../src/business/application/quests/validation.service.js');
 // O adaptador é CommonJS (usado pelas funções da Vercel).
 const { quests, categories, modelos, complete } = createRequire(import.meta.url)('../../api/_lib/quests-http.js');
 
@@ -156,5 +161,75 @@ describe('quests-http (adaptador)', () => {
       expect(fail.statusCode).toBe(500);
       expect(fail.headers['cache-control']).toBe('no-store');
     });
+  });
+
+  // Limite de 12 funções da Vercel: /api/v1/quest-validacoes é reescrita para /api/v1/quests?rota=validacoes.
+  test.each([
+    ['rewrite da Vercel (req.query)', { url: '/api/v1/quest-validacoes', query: { rota: 'validacoes' } }],
+    ['rewrite da Vercel (query na URL)', { url: '/api/v1/quests?rota=validacoes' }],
+    ['servidor local (caminho)', { url: '/api/v1/quest-validacoes' }],
+  ])('a função de quests atende a fila do monitor: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(9);
+    validationService.listPendingValidations.mockResolvedValue([{ id: 1 }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', headers: AUTH, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ quests: [{ id: 1 }] });
+    expect(validationService.listPendingValidations).toHaveBeenCalledWith(9);
+    expect(service.listQuests).not.toHaveBeenCalled();
+  });
+
+  test('POST pelo rewrite chega à decisão com o corpo; sem rota vai para criar quest', async () => {
+    requireUser.mockResolvedValue(9);
+    validationService.decideValidation.mockResolvedValue({ id: 1, validationStatus: 'aprovada' });
+    const res = fakeResponse();
+    const body = JSON.stringify({ questId: 1, decisao: 'aprovada' });
+    await quests({ method: 'POST', url: '/api/v1/quests?rota=validacoes', headers: AUTH, body }, res);
+    expect(res.statusCode).toBe(200);
+    expect(validationService.decideValidation).toHaveBeenCalledWith(9, { questId: 1, decisao: 'aprovada' });
+    expect(service.createQuest).not.toHaveBeenCalled();
+
+    service.listQuests.mockResolvedValue([]);
+    const normal = fakeResponse();
+    await quests({ method: 'GET', url: '/api/v1/quests', headers: AUTH }, normal);
+    expect(normal.body).toEqual({ quests: [] });
+    expect(validationService.listPendingValidations).toHaveBeenCalledTimes(0);
+  });
+
+  // Função única do Squad 2: modelos, categorias e concluir também chegam por rewrite em /api/v1/quests.
+  test.each([
+    ['req.query (Vercel)', { url: '/api/v1/quest-modelos', query: { rota: 'modelos' } }],
+    ['query na URL', { url: '/api/v1/quests?rota=modelos' }],
+    ['caminho (servidor local)', { url: '/api/v1/quest-modelos' }],
+  ])('modelos pela função de quests: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(1);
+    modelService.listActiveModels.mockResolvedValue([{ id: 7 }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', headers: AUTH, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ templates: [{ id: 7 }] });
+    expect(service.listQuests).not.toHaveBeenCalled();
+  });
+
+  test('categorias pela função de quests mantém o cache público', async () => {
+    service.listQuestCategories.mockResolvedValue([{ id: 1, name: 'Prova' }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', url: '/api/v1/quests?rota=categorias', headers: {} }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ categories: [{ id: 1, name: 'Prova' }] });
+    expect(res.headers['cache-control']).toBe(PUBLICO);
+  });
+
+  test.each([
+    ['rewrite com req.query', { url: '/api/v1/quests/55/concluir', query: { rota: 'concluir', id: '55' } }],
+    ['rewrite com id na URL', { url: '/api/v1/quests?rota=concluir&id=55' }],
+    ['caminho (servidor local)', { url: '/api/v1/quests/55/concluir' }],
+  ])('concluir pela função de quests recebe o id certo: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(3);
+    service.completeQuest.mockResolvedValue({ questId: 55, status: 'concluida' });
+    const res = fakeResponse();
+    await quests({ method: 'PATCH', headers: { ...AUTH, 'idempotency-key': 'chave-teste-0001' }, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(service.completeQuest).toHaveBeenCalledWith(3, 55, 'chave-teste-0001');
   });
 });

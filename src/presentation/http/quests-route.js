@@ -12,6 +12,10 @@ import {
   listQuestCategories as defaultListQuestCategories,
   listQuests as defaultListQuests,
 } from '../../business/application/quests/quest.service.js';
+import {
+  decideValidation as defaultDecideValidation,
+  listPendingValidations as defaultListPendingValidations,
+} from '../../business/application/quests/validation.service.js';
 import { parseIdempotencyKey, parseListQuery, parseQuestId } from '../../business/domain/quests/quest-policy.js';
 import { requireUser as defaultRequireUser } from '../../security/require-user.js';
 import { parseCreateQuestPayload } from '../validation/quests.js';
@@ -22,6 +26,8 @@ const STATUS_BY_CODE = Object.freeze({
   FORBIDDEN: 403,
   NOT_GUILD_MEMBER: 403,
   VALIDATION_PENDING: 403,
+  NOT_MONITOR: 403,
+  OWN_QUEST: 403,
   NOT_FOUND: 404,
   TEMPLATE_NOT_FOUND: 404,
   QUEST_NOT_FOUND: 404,
@@ -29,6 +35,8 @@ const STATUS_BY_CODE = Object.freeze({
   QUEST_ALREADY_COMPLETED: 409,
   QUEST_EXPIRED: 409,
   IDEMPOTENCY_KEY_REUSED: 409,
+  VALIDATION_ALREADY_DECIDED: 409,
+  VALIDATION_NOT_AWAITING: 409,
 });
 
 const BODY_ERRORS = Object.freeze({
@@ -98,6 +106,8 @@ export function createQuestsRoute({
   completeQuest = defaultCompleteQuest,
   listActiveModels = defaultListActiveModels,
   listQuestCategories = defaultListQuestCategories,
+  listPendingValidations = defaultListPendingValidations,
+  decideValidation = defaultDecideValidation,
 } = {}) {
   /** GET /api/v1/quest-modelos -> 200 | 401 | 405 */
   async function models({ method, headers } = {}) {
@@ -168,5 +178,27 @@ export function createQuestsRoute({
     }
   }
 
-  return { models, quests, complete, categories };
+  /**
+   * /api/v1/quest-validacoes (só monitor/admin):
+   *   GET  -> fila de quests aguardando validação
+   *   POST { questId, decisao: 'aprovada' | 'rejeitada', motivo? } -> grava a decisão
+   * 200 | 400 | 401 | 403 | 404 | 405 | 409 | 413
+   */
+  async function validations({ method, headers, body, bodyError } = {}) {
+    if (method !== 'GET' && method !== 'POST') return methodNotAllowed('GET, POST');
+    try {
+      const userId = await requireUser(headers);
+
+      if (method === 'GET') return json(200, { quests: await listPendingValidations(userId) });
+
+      if (!isSameOrigin(headers)) return forbiddenOrigin();
+      if (bodyError) return bodyErrorResponse(bodyError);
+      if (body === null || typeof body !== 'object' || Array.isArray(body)) return bodyErrorResponse('invalid_json');
+      return json(200, { quest: await decideValidation(userId, body) });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  return { models, quests, complete, categories, validations };
 }

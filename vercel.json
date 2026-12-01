@@ -3,10 +3,37 @@
   "outputDirectory": "frontend/out",
   "cleanUrls": true,
   "redirects": [
-    { "source": "/index.html", "destination": "/login", "permanent": false },
-    { "source": "/register.html", "destination": "/register", "permanent": false }
+    {
+      "source": "/index.html",
+      "destination": "/login",
+      "permanent": false
+    },
+    {
+      "source": "/register.html",
+      "destination": "/register",
+      "permanent": false
+    }
   ],
   "rewrites": [
-    { "source": "/guilds/:id", "destination": "/guilds/_.html" }
+    {
+      "source": "/api/v1/quest-modelos",
+      "destination": "/api/v1/quests?rota=modelos"
+    },
+    {
+      "source": "/api/v1/quest-categories",
+      "destination": "/api/v1/quests?rota=categorias"
+    },
+    {
+      "source": "/api/v1/quest-validacoes",
+      "destination": "/api/v1/quests?rota=validacoes"
+    },
+    {
+      "source": "/api/v1/quests/:id/concluir",
+      "destination": "/api/v1/quests?rota=concluir&id=:id"
+    },
+    {
+      "source": "/guilds/:id",
+      "destination": "/guilds/_.html"
+    }
   ]
 }

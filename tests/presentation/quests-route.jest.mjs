@@ -2,8 +2,9 @@
 import { describe, test, expect, jest, afterEach } from '@jest/globals';
 import { createQuestsRoute, isSameOrigin } from '../../src/presentation/http/quests-route.js';
 import { createQuestService } from '../../src/business/application/quests/quest.service.js';
+import { createValidationService } from '../../src/business/application/quests/validation.service.js';
 import { UnauthenticatedError } from '../../src/shared/errors.js';
-import { createMemoryStack } from '../helpers/quests-memory.mjs';
+import { MONITOR_ID, createMemoryStack } from '../helpers/quests-memory.mjs';
 
 const bearer = (userId, extra = {}) => ({ authorization: `Bearer user-${userId}`, host: 'questify.app', ...extra });
 const DEADLINE = '2026-12-05T18:00:00-03:00';
@@ -33,12 +34,27 @@ function wire({ integrations = {} } = {}) {
     withTransaction: stack.withTransaction,
     now: () => stack.clock.now,
   });
+  const validationService = createValidationService({
+    validation: stack.validation,
+    quests: stack.repository,
+    now: () => stack.clock.now,
+  });
   const route = createQuestsRoute({
     requireUser,
     ...service,
+    ...validationService,
     listActiveModels: () => stack.templates.listActive(),
   });
   return { stack, fakes, route };
+}
+
+// Fluxo real do monitor: lê a fila e aprova tudo pela rota /quest-validacoes.
+async function approveAll(route, monitorId = MONITOR_ID) {
+  const queue = await route.validations({ method: 'GET', headers: bearer(monitorId) });
+  for (const quest of queue.body.quests) {
+    const res = await route.validations({ method: 'POST', headers: bearer(monitorId), body: { questId: quest.id, decisao: 'aprovada' } });
+    if (res.status !== 200) throw new Error(`aprovação falhou: ${res.status}`);
+  }
 }
 
 const create = (route, userId, body = BODY, headers = {}) =>
@@ -182,7 +198,7 @@ describe('GET /quest-modelos (rota + serviço)', () => {
 });
 
 describe('POST /quests (rota + serviço)', () => {
-  test('cria pendente, dono da sessão, com XP, dificuldade e categoria do modelo', async () => {
+  test('cria pendente, sem validação (quest comum), dono da sessão, com XP, dificuldade e categoria do modelo', async () => {
     const { route, stack } = wire();
     const res = await create(route, 42);
     expect(res.status).toBe(201);
@@ -229,14 +245,14 @@ describe('POST /quests (rota + serviço)', () => {
     expect(stack.log.rollbacks).toBe(1);
   });
 
-  test('Horas Complementares: validação aguardando e exige durationHours', async () => {
+  test('Horas Complementares individual: exige durationHours e não precisa de validação', async () => {
     const { route } = wire();
     const missing = await create(route, 42, { ...BODY, templateId: 6 });
     expect(missing.status).toBe(400);
     expect(missing.body.fields.durationHours).toBeTruthy();
     const ok = await create(route, 42, { ...BODY, templateId: 6, durationHours: 2.5 });
     expect(ok.status).toBe(201);
-    expect(ok.body).toMatchObject({ validationStatus: 'aguardando', durationHours: 2.5, xp: 20 });
+    expect(ok.body).toMatchObject({ validationStatus: 'nao_requerida', durationHours: 2.5, xp: 20 });
   });
 
   test('durationHours em modelo que não é Horas Complementares é ignorado', async () => {
@@ -342,6 +358,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
   test('conclui: 200 com XP, total e nível; grava conclusão e chama os stubs com o mesmo tx', async () => {
     const { route, stack, fakes } = wire();
     await create(route, 42); // 50 XP
+    await approveAll(route);
     const res = await complete(route, 42, 1);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ questId: 1, completionId: 1, status: 'concluida', xpAwarded: 50, totalXp: 50, level: 1 });
@@ -357,6 +374,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const { route, stack } = wire();
     await create(route, 42); // 50
     await create(route, 42); // 50
+    await approveAll(route);
     await complete(route, 42, 1, 'chave-numero-0001');
     const res = await complete(route, 42, 2, 'chave-numero-0002');
     expect(res.body).toMatchObject({ totalXp: 100, level: 2 });
@@ -367,7 +385,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const { route, stack, fakes } = wire();
     await create(route, 42, { ...BODY, guildId: 5 });
     expect((await complete(route, 42, 1)).status).toBe(403); // ainda aguardando validação
-    stack.state.quests[0].validationStatus = 'aprovada';
+    await approveAll(route);
     const res = await complete(route, 42, 1);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ xpAwarded: 150, totalXp: 150, level: 2 });
@@ -384,6 +402,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
   test('terceiro sem participação -> 403 e nada muda; participante consegue', async () => {
     const { route, stack } = wire();
     await create(route, 1);
+    await approveAll(route);
     const denied = await complete(route, 2, 1);
     expect(denied.status).toBe(403);
     expect(stack.state.quests[0].status).toBe('pendente');
@@ -402,15 +421,22 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     expect(stack.state.completions).toHaveLength(0);
   });
 
-  test('Horas Complementares nasce aguardando -> não conclui até aprovar', async () => {
+  test('quest comum (inclusive Horas Complementares) conclui direto; só a de guilda espera o monitor', async () => {
     const { route } = wire();
+    await create(route, 42);
     await create(route, 42, { ...BODY, templateId: 6, durationHours: 3 });
-    expect((await complete(route, 42, 1)).status).toBe(403);
+    await create(route, 42, { ...BODY, guildId: 5 });
+    expect((await complete(route, 42, 1, 'chave-numero-0001')).status).toBe(200);
+    expect((await complete(route, 42, 2, 'chave-numero-0002')).status).toBe(200);
+    expect((await complete(route, 42, 3, 'chave-numero-0003')).status).toBe(403);
+    await approveAll(route);
+    expect((await complete(route, 42, 3, 'chave-numero-0004')).status).toBe(200);
   });
 
   test('segunda conclusão -> 409 "Quest já concluída" e o XP não muda', async () => {
     const { route, stack } = wire();
     await create(route, 42);
+    await approveAll(route);
     await complete(route, 42, 1);
     const again = await complete(route, 42, 1, 'outra-chave-0002');
     expect(again.status).toBe(409);
@@ -422,6 +448,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
   test('prazo vencido -> 409 "O prazo desta quest expirou" e nada é concedido', async () => {
     const { route, stack } = wire();
     await create(route, 42);
+    await approveAll(route);
     stack.clock.now = new Date('2026-12-10T00:00:00Z');
     const res = await complete(route, 42, 1);
     expect(res.status).toBe(409);
@@ -433,6 +460,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
   test('quest já expirada (status) -> 409', async () => {
     const { route, stack } = wire();
     await create(route, 42);
+    await approveAll(route);
     stack.state.quests[0].status = 'expirada';
     expect((await complete(route, 42, 1)).status).toBe(409);
   });
@@ -441,6 +469,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const { route, stack } = wire();
     await create(route, 42);
     await create(route, 42);
+    await approveAll(route);
     expect((await complete(route, 42, 1)).status).toBe(200);
     const res = await complete(route, 42, 2);
     expect(res.status).toBe(409);
@@ -453,6 +482,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const { route } = wire();
     await create(route, 1);
     await create(route, 2);
+    await approveAll(route);
     expect((await complete(route, 1, 1)).status).toBe(200);
     expect((await complete(route, 2, 2)).status).toBe(200);
   });
@@ -461,6 +491,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const { route, stack } = wire({ integrations: { creditGoldForQuest: async () => { throw new Error('squad 4 fora'); } } });
     await create(route, 42);
+    await approveAll(route);
     const res = await complete(route, 42, 1);
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ code: 'INTERNAL_ERROR', message: 'Erro interno do servidor.' });
@@ -475,6 +506,7 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     const { route, stack } = wire({ integrations: { registrarAtividade: async () => { throw new Error('squad 6 fora'); } } });
     await create(route, 42);
+    await approveAll(route);
     expect((await complete(route, 42, 1)).status).toBe(500);
     expect(stack.state.quests[0].status).toBe('pendente');
     expect(stack.state.progress.size).toBe(0);
@@ -502,6 +534,7 @@ describe('GET /quest-categories', () => {
   test('todas as rotas do usuário respondem Cache-Control: no-store (200, 400, 401, 403, 404, 405, 409)', async () => {
     const { route } = wire();
     await create(route, 42);
+    await approveAll(route);
     const responses = [
       await route.models({ method: 'GET', headers: bearer(42) }),
       await create(route, 42),
