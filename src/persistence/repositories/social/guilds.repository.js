@@ -1,14 +1,18 @@
 // CAMADA 3 — Persistência | Squad 3 (Domínio Social)
 // Somente SQL parametrizado e mapeamento linha -> objeto. NÃO decide regras de negócio:
-// papéis, validações e mensagens chegam prontos da Camada 2.
+// papéis, status, validações e mensagens chegam prontos da Camada 2.
 import { getPool } from '../../postgres/pool.js';
 import { ForeignKeyViolationError, UniqueViolationError } from '../../../shared/errors.js';
 
 // constraint do PostgreSQL -> nome lógico do campo (detalhe de persistência que não vaza para o negócio)
-const UNIQUE_FIELDS = { guilds_name_unique_ci: 'name' };
+const UNIQUE_FIELDS = {
+  guilds_name_unique_ci: 'name',
+  guild_memberships_pkey: 'membership',
+};
 const FOREIGN_KEY_FIELDS = {
   guilds_category_id_fkey: 'categoryId',
   guild_memberships_user_id_fkey: 'userId',
+  guild_memberships_guild_id_fkey: 'guildId',
 };
 
 function translateDatabaseError(error) {
@@ -27,6 +31,21 @@ const toGuild = (row) => ({
   name: row.name,
   categoryId: Number(row.category_id),
   createdAt: row.created_at,
+});
+
+const toGuildState = (row) => ({
+  id: Number(row.id),
+  name: row.name,
+  active: row.active,
+  maxMembers: Number(row.max_members),
+});
+
+const toMembership = (row) => ({
+  guildId: Number(row.guild_id),
+  userId: Number(row.user_id),
+  role: row.role,
+  status: row.status,
+  joinedAt: row.joined_at,
 });
 
 const toCategory = (row) => ({ id: Number(row.id), name: row.name });
@@ -66,6 +85,7 @@ const toAvailableGuild = (row) => ({
  * `search` (opcional) filtra por nome, sem diferenciar maiúsculas/minúsculas.
  * Pede `limit + 1` linhas para descobrir `hasMore` sem um segundo COUNT.
  * Ordena por `created_at, id` (estável) — mesmo par do índice parcial da migration.
+ * O total de membros conta só vínculos ATIVOS (coluna `status` da 005_guild_join.sql).
  */
 export async function findAvailableGuilds({ search, limit, offset }, db = getPool()) {
   const rows = await db.unsafe(
@@ -73,7 +93,7 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
             COUNT(m.user_id)::int AS member_count
      FROM guilds g
      JOIN categories c ON c.id = g.category_id
-     LEFT JOIN guild_memberships m ON m.guild_id = g.id
+     LEFT JOIN guild_memberships m ON m.guild_id = g.id AND m.status = 'ATIVO'
      WHERE g.active = TRUE AND g.is_public = TRUE
        AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
      GROUP BY g.id, c.name
@@ -88,6 +108,7 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
 /**
  * Insere a guilda e o vínculo do criador na MESMA transação (o `tx` recebido).
  * `guildData.adminRole` é definido pela Camada 2; aqui apenas é gravado.
+ * O vínculo nasce com o DEFAULT 'ATIVO' da coluna `status`.
  */
 export async function createGuildWithAdmin(tx, guildData, userId) {
   const { name, categoryId, adminRole } = guildData;
@@ -107,4 +128,94 @@ export async function createGuildWithAdmin(tx, guildData, userId) {
   } catch (error) {
     throw translateDatabaseError(error);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ingressar / sair da guilda
+// ---------------------------------------------------------------------------
+
+/** Estado da guilda (existência, ativa, limite de membros). null se não existir. */
+export async function findGuildById(guildId, db = getPool()) {
+  const rows = await db.unsafe('SELECT id, name, active, max_members FROM guilds WHERE id = $1', [guildId]);
+  return rows[0] ? toGuildState(rows[0]) : null;
+}
+
+/**
+ * Igual a findGuildById, mas bloqueia a linha até o fim da transação (`tx` obrigatório).
+ * Serializa ingressos/saídas concorrentes na mesma guilda.
+ */
+export async function lockGuildForUpdate(guildId, tx) {
+  const rows = await tx.unsafe(
+    'SELECT id, name, active, max_members FROM guilds WHERE id = $1 FOR UPDATE',
+    [guildId],
+  );
+  return rows[0] ? toGuildState(rows[0]) : null;
+}
+
+/** Vínculo do usuário com a guilda (qualquer status). null se nunca participou. */
+export async function findMembership(guildId, userId, db = getPool()) {
+  const rows = await db.unsafe(
+    'SELECT guild_id, user_id, role, status, joined_at FROM guild_memberships WHERE guild_id = $1 AND user_id = $2',
+    [guildId, userId],
+  );
+  return rows[0] ? toMembership(rows[0]) : null;
+}
+
+/** Quantidade de membros com status 'ATIVO'. */
+export async function countActiveMembers(guildId, db = getPool()) {
+  const rows = await db.unsafe(
+    "SELECT COUNT(*)::int AS total FROM guild_memberships WHERE guild_id = $1 AND status = 'ATIVO'",
+    [guildId],
+  );
+  return Number(rows[0].total);
+}
+
+/**
+ * Cria o vínculo ou reativa um existente (reingresso). Usa o `tx` do caso de uso.
+ * Papel e status chegam prontos da Camada 2.
+ */
+export async function upsertActiveMembership(tx, { guildId, userId, role, status }) {
+  if (!role || !status) throw new TypeError('role e status são obrigatórios.');
+  try {
+    const rows = await tx.unsafe(
+      `INSERT INTO guild_memberships (guild_id, user_id, role, status)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (guild_id, user_id)
+       DO UPDATE SET status = EXCLUDED.status, role = EXCLUDED.role
+       RETURNING guild_id, user_id, role, status, joined_at`,
+      [guildId, userId, role, status],
+    );
+    return toMembership(rows[0]);
+  } catch (error) {
+    throw translateDatabaseError(error);
+  }
+}
+
+/** Demais membros ATIVOS da guilda (todos, menos `userId`). */
+export async function listOtherMembers(guildId, userId, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT user_id, role FROM guild_memberships
+      WHERE guild_id = $1 AND user_id <> $2 AND status = 'ATIVO'
+      ORDER BY joined_at ASC, user_id ASC`,
+    [guildId, userId],
+  );
+  return rows.map((row) => ({ userId: Number(row.user_id), role: row.role }));
+}
+
+/** Remove o vínculo (DELETE). Devolve true se havia vínculo. */
+export async function removeMembership(tx, { guildId, userId }) {
+  const rows = await tx.unsafe(
+    'DELETE FROM guild_memberships WHERE guild_id = $1 AND user_id = $2 RETURNING user_id',
+    [guildId, userId],
+  );
+  return rows.length > 0;
+}
+
+/** Altera o papel de um membro ATIVO. Devolve true se algum vínculo foi atualizado. */
+export async function updateMemberRole(tx, { guildId, userId, role }) {
+  const rows = await tx.unsafe(
+    "UPDATE guild_memberships SET role = $3 WHERE guild_id = $1 AND user_id = $2 AND status = 'ATIVO' RETURNING user_id",
+    [guildId, userId, role],
+  );
+  return rows.length > 0;
 }

@@ -1,5 +1,5 @@
 // CAMADA 2 — Negócio / subcamada Aplicação | Squad 3
-// Orquestra o caso de uso "criar guilda". Não conhece HTTP, DOM nem SQL.
+// Orquestra os casos de uso de guilda. Não conhece HTTP, DOM nem SQL.
 import {
   ConflictError,
   ForeignKeyViolationError,
@@ -8,25 +8,39 @@ import {
   ValidationError,
 } from '../../../shared/errors.js';
 import {
+  ADMIN_LEAVE_DECISION,
   GUILD_CREATOR_ROLE,
   GUILD_ERROR_CODES,
+  GUILD_JOINER_ROLE,
+  GUILD_MEMBERSHIP_STATUS,
   GUILD_MESSAGES,
+  GUILD_ROLES,
+  decideAdminLeave,
+  isGuildFull,
+  parseGuildId,
   parsePositiveId,
   validateGuildInput,
+  validateLeaveGuildInput,
   validateListAvailableGuildsInput,
 } from '../../domain/social/guild-policy.js';
 import { withTransaction as defaultWithTransaction } from '../../../persistence/postgres/transaction.js';
 import * as defaultRepository from '../../../persistence/repositories/social/guilds.repository.js';
+import { GuildForbiddenError, GuildNotFoundError } from './guild-errors.js';
 
 const nameAlreadyUsed = () =>
   new ConflictError(GUILD_ERROR_CODES.NAME_ALREADY_USED, GUILD_MESSAGES.NAME_ALREADY_USED);
 
+const alreadyMember = () => new ConflictError(GUILD_ERROR_CODES.ALREADY_MEMBER, GUILD_MESSAGES.ALREADY_MEMBER);
+const guildFull = () => new ConflictError(GUILD_ERROR_CODES.GUILD_FULL, GUILD_MESSAGES.GUILD_FULL);
+
 const invalidCategory = () => new ValidationError({ categoryId: GUILD_MESSAGES.CATEGORY_INVALID });
 
-// Corrida entre duas criações: o banco rejeitou (UNIQUE/FK) depois das pré-verificações.
+// Corrida entre duas operações: o banco rejeitou (UNIQUE/FK) depois das pré-verificações.
 function interpretPersistenceError(error) {
   if (error instanceof UniqueViolationError && error.field === 'name') return nameAlreadyUsed();
+  if (error instanceof UniqueViolationError && error.field === 'membership') return alreadyMember();
   if (error instanceof ForeignKeyViolationError && error.field === 'categoryId') return invalidCategory();
+  if (error instanceof ForeignKeyViolationError && error.field === 'guildId') return new GuildNotFoundError();
   if (error instanceof ForeignKeyViolationError && error.field === 'userId') return new UnauthenticatedError();
   return error;
 }
@@ -82,7 +96,126 @@ export function createGuildService({ repository, withTransaction }) {
     return { guilds, hasMore, limit: value.limit, offset: value.offset };
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds };
+  /**
+   * Issue "Ingressar estudante na guilda".
+   * Verificação de vagas e inclusão do vínculo na MESMA transação, com a linha da guilda
+   * bloqueada (FOR UPDATE): dois ingressos simultâneos na última vaga são serializados.
+   * Erros: 400 (id) · 401 · 404 (inexistente/inativa) · 409 (já participa / lotada).
+   */
+  async function joinGuild(guildId, userId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
+
+    const parsed = parseGuildId(guildId);
+    if (parsed.errors) throw new ValidationError(parsed.errors);
+    const id = parsed.value;
+
+    try {
+      return await withTransaction(async (tx) => {
+        const guild = await repository.lockGuildForUpdate(id, tx);
+        if (!guild || !guild.active) throw new GuildNotFoundError();
+
+        const membership = await repository.findMembership(id, authenticatedUserId, tx);
+        if (membership?.status === GUILD_MEMBERSHIP_STATUS.ACTIVE) throw alreadyMember();
+
+        // Contagem só DEPOIS do bloqueio: ninguém mais altera as vagas desta guilda até o commit.
+        const memberCount = await repository.countActiveMembers(id, tx);
+        if (isGuildFull(memberCount, guild.maxMembers)) throw guildFull();
+
+        // Cria o vínculo ou reativa um INATIVO (sempre como membro comum).
+        const saved = await repository.upsertActiveMembership(tx, {
+          guildId: id,
+          userId: authenticatedUserId,
+          role: GUILD_JOINER_ROLE,
+          status: GUILD_MEMBERSHIP_STATUS.ACTIVE,
+        });
+
+        const newCount = memberCount + 1;
+        return {
+          guildId: id,
+          userId: authenticatedUserId,
+          role: saved.role,
+          status: saved.status,
+          memberCount: newCount,
+          maxMembers: guild.maxMembers,
+          isFull: isGuildFull(newCount, guild.maxMembers),
+        };
+      });
+    } catch (error) {
+      throw interpretPersistenceError(error);
+    }
+  }
+
+  /**
+   * Task "Sair da guilda na plataforma".
+   * Membro comum: remove o vínculo. Administrador: só sai se houver outro membro e ele
+   * indicar `newAdminId` (promoção + remoção na mesma transação).
+   * Erros: 400 · 401 · 403 (não é membro) · 404 (guilda inexistente) · 409 (admin único / sem novo admin).
+   */
+  async function leaveGuild(guildId, userId, newAdminId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
+
+    const { value, errors } = validateLeaveGuildInput({ guildId, newAdminId }, authenticatedUserId);
+    if (errors) throw new ValidationError(errors);
+
+    try {
+      return await withTransaction(async (tx) => {
+        // 1º a guilda (404), 2º o vínculo do solicitante (403).
+        const guild = await repository.findGuildById(value.guildId, tx);
+        if (!guild) throw new GuildNotFoundError();
+
+        const membership = await repository.findMembership(value.guildId, authenticatedUserId, tx);
+        if (!membership || membership.status !== GUILD_MEMBERSHIP_STATUS.ACTIVE) {
+          throw new GuildForbiddenError();
+        }
+
+        if (membership.role !== GUILD_ROLES.ADMIN) {
+          const removed = await repository.removeMembership(tx, {
+            guildId: value.guildId,
+            userId: authenticatedUserId,
+          });
+          if (!removed) throw new GuildForbiddenError();
+          return { guildId: value.guildId, left: true };
+        }
+
+        // Administrador: bloqueia a guilda para que ninguém entre/saia durante a decisão.
+        await repository.lockGuildForUpdate(value.guildId, tx);
+        const others = await repository.listOtherMembers(value.guildId, authenticatedUserId, tx);
+
+        const decision = decideAdminLeave({
+          otherMemberIds: others.map((member) => member.userId),
+          newAdminId: value.newAdminId,
+        });
+
+        if (decision === ADMIN_LEAVE_DECISION.BLOCK_SOLE_ADMIN) {
+          throw new ConflictError(
+            GUILD_ERROR_CODES.SOLE_ADMIN_CANNOT_LEAVE,
+            GUILD_MESSAGES.SOLE_ADMIN_CANNOT_LEAVE,
+          );
+        }
+        if (decision === ADMIN_LEAVE_DECISION.REQUIRE_NEW_ADMIN) {
+          throw new ConflictError(GUILD_ERROR_CODES.NEW_ADMIN_REQUIRED, GUILD_MESSAGES.NEW_ADMIN_REQUIRED);
+        }
+        if (decision === ADMIN_LEAVE_DECISION.INVALID_NEW_ADMIN) {
+          throw new ValidationError({ newAdminId: GUILD_MESSAGES.NEW_ADMIN_NOT_MEMBER });
+        }
+
+        // TRANSFER: promove o novo administrador e remove o vínculo anterior, na mesma transação.
+        await repository.updateMemberRole(tx, {
+          guildId: value.guildId,
+          userId: value.newAdminId,
+          role: GUILD_ROLES.ADMIN,
+        });
+        await repository.removeMembership(tx, { guildId: value.guildId, userId: authenticatedUserId });
+        return { guildId: value.guildId, left: true, newAdminId: value.newAdminId };
+      });
+    } catch (error) {
+      throw interpretPersistenceError(error);
+    }
+  }
+
+  return { createGuild, listGuildCategories, listAvailableGuilds, joinGuild, leaveGuild };
 }
 
 const defaultService = createGuildService({
@@ -93,3 +226,5 @@ const defaultService = createGuildService({
 export const createGuild = defaultService.createGuild;
 export const listGuildCategories = defaultService.listGuildCategories;
 export const listAvailableGuilds = defaultService.listAvailableGuilds;
+export const joinGuild = defaultService.joinGuild;
+export const leaveGuild = defaultService.leaveGuild;
