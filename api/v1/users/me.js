@@ -24,7 +24,7 @@ module.exports = async function currentUser(req, res) {
     const sql = getDatabase();
     const tokenHash = createHash('sha256').update(match[1]).digest('hex');
     const rows = await sql`
-      SELECT users.id, users.name, users.email, users.created_at
+      SELECT users.id, users.name, users.email, users.created_at, users.role
       FROM sessions
       JOIN users ON users.id = sessions.user_id
       WHERE sessions.token_hash = ${tokenHash} AND sessions.expires_at > ${Math.floor(Date.now() / 1000)}
@@ -37,6 +37,7 @@ module.exports = async function currentUser(req, res) {
       name: user.name,
       email: user.email,
       createdAt: user.created_at,
+      role: user.role,
     });
   } catch (error) {
     const code = error.message?.startsWith('Defina SUPABASE_DB_URL') ? 'MISSING_SUPABASE_DB_URL' : error.code || 'INTERNAL_ERROR';
