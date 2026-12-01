@@ -1,14 +1,33 @@
-import { myGuilds } from '@/mocks/guilds';
 import { apiGet, apiPost } from './http';
-import { mockList } from './mock-utils';
+import { initialsFromName } from './user';
 
 /** Tamanho da página de Explorar (o backend aceita no máximo 20). */
 export const GUILDS_PAGE_SIZE = 20;
 
-// TODO(api): trocar por GET /api/v1/guilds?member=me (ordenado por atividade recente)
-export async function listMyGuilds() {
-  const guilds = await mockList(myGuilds);
-  return guilds.sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
+/** Quantas guildas "Suas guildas" mostra no Início (como no Figma). */
+export const MY_GUILDS_LIMIT = 3;
+
+// Cores dos avatares no card azul, na ordem do Figma.
+const MEMBER_TONES = ['white', 'success', 'gold'];
+
+/**
+ * GET /api/v1/guilds?member=me (API real): guildas de que o usuário participa (inclusive
+ * as que criou), da entrada mais recente para a mais antiga, no formato do card do Início.
+ * TODO(api): preencher `unread` quando existir o chat da guilda.
+ */
+export async function listMyGuilds({ limit = MY_GUILDS_LIMIT } = {}) {
+  const params = new URLSearchParams({ member: 'me', limit: String(limit) });
+  const data = await apiGet(`/api/v1/guilds?${params}`);
+  return data.guilds.map((guild) => ({
+    id: guild.id,
+    name: guild.name,
+    memberCount: guild.memberCount ?? 1,
+    members: (guild.members ?? []).map((member, index) => ({
+      initials: initialsFromName(member.name),
+      tone: MEMBER_TONES[index % MEMBER_TONES.length],
+    })),
+    unread: 0,
+  }));
 }
 
 /**

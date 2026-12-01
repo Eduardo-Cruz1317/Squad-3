@@ -3,7 +3,7 @@ import styles from './FolderCard.module.css';
 
 /**
  * Base do "card com aba". Com `href` vira um link (o card inteiro é clicável).
- * `highlight` = fundo primário e texto branco (primeiro card de "Suas guildas").
+ * `highlight` = fundo primário e texto branco (cards de "Suas guildas").
  */
 export default function FolderCard({ href, highlight = false, className = '', children, ...rest }) {
   const classes = `${styles.folder} ${highlight ? styles.highlight : ''} ${className}`;

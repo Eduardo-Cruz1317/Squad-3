@@ -86,6 +86,50 @@ export async function findAvailableGuilds({ search, limit, offset }, db = getPoo
   return { guilds: rows.slice(0, limit).map(toAvailableGuild), hasMore };
 }
 
+const toMemberGuild = (row) => ({
+  id: Number(row.id),
+  name: row.name,
+  categoryId: Number(row.category_id),
+  categoryName: row.category_name,
+  memberCount: Number(row.member_count),
+  role: row.role,
+  joinedAt: row.joined_at,
+  createdAt: row.created_at,
+  members: (row.member_names ?? []).map((name) => ({ name })),
+});
+
+/**
+ * Guildas ativas das quais `userId` é membro (públicas ou não), da entrada mais recente
+ * para a mais antiga (`joined_at DESC, id DESC`). `members` traz os nomes dos primeiros
+ * `membersPreviewLimit` membros (ordem de entrada), para os avatares do card.
+ * Usa o índice `guild_memberships_user_id_idx`. Pede `limit + 1` linhas para `hasMore`.
+ */
+export async function findMemberGuilds({ userId, search, limit, offset, membersPreviewLimit }, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT g.id, g.name, g.category_id, c.name AS category_name, g.created_at,
+            me.role, me.joined_at,
+            (SELECT COUNT(*)::int FROM guild_memberships m WHERE m.guild_id = g.id) AS member_count,
+            ARRAY(
+              SELECT u.name
+              FROM guild_memberships m
+              JOIN users u ON u.id = m.user_id
+              WHERE m.guild_id = g.id
+              ORDER BY m.joined_at, m.user_id
+              LIMIT $5
+            ) AS member_names
+     FROM guild_memberships me
+     JOIN guilds g ON g.id = me.guild_id
+     JOIN categories c ON c.id = g.category_id
+     WHERE me.user_id = $1 AND g.active = TRUE
+       AND ($2::text IS NULL OR g.name ILIKE '%' || $2 || '%')
+     ORDER BY me.joined_at DESC, g.id DESC
+     LIMIT $3 OFFSET $4`,
+    [userId, search ?? null, limit + 1, offset, membersPreviewLimit],
+  );
+  const hasMore = rows.length > limit;
+  return { guilds: rows.slice(0, limit).map(toMemberGuild), hasMore };
+}
+
 /**
  * Insere a guilda e o vínculo do criador na MESMA transação (o `tx` recebido).
  * `guildData.adminRole` é definido pela Camada 2; aqui apenas é gravado.

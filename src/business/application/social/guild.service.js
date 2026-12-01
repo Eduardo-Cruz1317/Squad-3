@@ -10,10 +10,12 @@ import {
 import {
   GUILD_CREATOR_ROLE,
   GUILD_ERROR_CODES,
+  GUILD_MEMBERS_PREVIEW_LIMIT,
   GUILD_MESSAGES,
   parsePositiveId,
   validateGuildInput,
   validateListAvailableGuildsInput,
+  validateListMyGuildsInput,
 } from '../../domain/social/guild-policy.js';
 import { withTransaction as defaultWithTransaction } from '../../../persistence/postgres/transaction.js';
 import * as defaultRepository from '../../../persistence/repositories/social/guilds.repository.js';
@@ -82,7 +84,28 @@ export function createGuildService({ repository, withTransaction }) {
     return { guilds, hasMore, limit: value.limit, offset: value.offset };
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds };
+  /**
+   * "Suas guildas" (Início): guildas ativas das quais o usuário é membro (inclusive as
+   * que criou), da entrada mais recente para a mais antiga, com até 3 membros para os avatares.
+   */
+  async function listMyGuilds(params, userId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
+
+    const { value, errors } = validateListMyGuildsInput(params);
+    if (errors) throw new ValidationError(errors);
+
+    const { guilds, hasMore } = await repository.findMemberGuilds({
+      userId: authenticatedUserId,
+      search: value.search,
+      limit: value.limit,
+      offset: value.offset,
+      membersPreviewLimit: GUILD_MEMBERS_PREVIEW_LIMIT,
+    });
+    return { guilds, hasMore, limit: value.limit, offset: value.offset };
+  }
+
+  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds };
 }
 
 const defaultService = createGuildService({
@@ -93,3 +116,4 @@ const defaultService = createGuildService({
 export const createGuild = defaultService.createGuild;
 export const listGuildCategories = defaultService.listGuildCategories;
 export const listAvailableGuilds = defaultService.listAvailableGuilds;
+export const listMyGuilds = defaultService.listMyGuilds;
