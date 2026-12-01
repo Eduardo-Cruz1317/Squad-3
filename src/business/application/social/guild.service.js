@@ -99,6 +99,27 @@ export function createGuildService({ repository, withTransaction }) {
   }
 
   /**
+   * "Suas guildas" (Início): guildas ativas das quais o usuário é membro (inclusive as
+   * que criou), da entrada mais recente para a mais antiga, com até 3 membros para os avatares.
+   */
+  async function listMyGuilds(params, userId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
+
+    const { value, errors } = validateListMyGuildsInput(params);
+    if (errors) throw new ValidationError(errors);
+
+    const { guilds, hasMore } = await repository.findMemberGuilds({
+      userId: authenticatedUserId,
+      search: value.search,
+      limit: value.limit,
+      offset: value.offset,
+      membersPreviewLimit: GUILD_MEMBERS_PREVIEW_LIMIT,
+    });
+    return { guilds, hasMore, limit: value.limit, offset: value.offset };
+  }
+
+  /**
    * Issue "Ingressar estudante na guilda".
    * Verificação de vagas e inclusão do vínculo na MESMA transação, com a linha da guilda
    * bloqueada (FOR UPDATE): dois ingressos simultâneos na última vaga são serializados.
@@ -217,28 +238,7 @@ export function createGuildService({ repository, withTransaction }) {
     }
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds, joinGuild, leaveGuild };
-   /* "Suas guildas" (Início): guildas ativas das quais o usuário é membro (inclusive as
-   * que criou), da entrada mais recente para a mais antiga, com até 3 membros para os avatares.
-   */
-  async function listMyGuilds(params, userId) {
-    const authenticatedUserId = parsePositiveId(userId);
-    if (authenticatedUserId === null) throw new UnauthenticatedError();
-
-    const { value, errors } = validateListMyGuildsInput(params);
-    if (errors) throw new ValidationError(errors);
-
-    const { guilds, hasMore } = await repository.findMemberGuilds({
-      userId: authenticatedUserId,
-      search: value.search,
-      limit: value.limit,
-      offset: value.offset,
-      membersPreviewLimit: GUILD_MEMBERS_PREVIEW_LIMIT,
-    });
-    return { guilds, hasMore, limit: value.limit, offset: value.offset };
-  }
-
-  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds };
+  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds, joinGuild, leaveGuild };
 }
 
 const defaultService = createGuildService({
