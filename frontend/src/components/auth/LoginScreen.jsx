@@ -7,6 +7,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Button from '@/components/Button/Button';
 import { login } from '@/services/auth';
+import { authClient } from '@/services/better-auth';
 import { AuthShell, MailIcon, PasswordField, TextField, styles } from './AuthShell';
 
 export default function LoginScreen() {
@@ -14,6 +15,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -26,6 +28,21 @@ export default function LoginScreen() {
     } catch (submitError) {
       setError(submitError.message || 'Erro ao conectar com o servidor.');
       setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError('');
+    setGoogleSubmitting(true);
+    try {
+      const { error: signInError } = await authClient.signIn.social({
+        provider: 'google',
+        callbackURL: '/auth/callback',
+      });
+      if (signInError) throw new Error(signInError.message || 'Não foi possível entrar com Google.');
+    } catch (signInError) {
+      setError(signInError.message || 'Não foi possível entrar com Google.');
+      setGoogleSubmitting(false);
     }
   }
 
@@ -65,12 +82,24 @@ export default function LoginScreen() {
 
         {error && <div className={styles.error} role="alert">{error}</div>}
 
-        <Button type="submit" size="lg" block loading={submitting}>
+        <Button type="submit" size="lg" block loading={submitting} disabled={googleSubmitting}>
           {submitting ? 'Entrando...' : 'Entrar'}
         </Button>
       </form>
 
       <hr className={styles.divider} />
+
+      <Button
+        type="button"
+        size="lg"
+        variant="secondary"
+        block
+        loading={googleSubmitting}
+        disabled={submitting}
+        onClick={handleGoogleSignIn}
+      >
+        Entrar com Google
+      </Button>
 
       <p className={styles.footer}>
         Ainda não tem conta? <Link href="/register" className={styles.footerLink}>Criar conta</Link>

@@ -1,10 +1,24 @@
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, apiPost } from './http';
+import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, apiPost, readApiResponse } from './http';
 
 /** POST /api/auth/login — guarda os tokens no localStorage (comportamento atual). */
 export async function login({ email, password }) {
   const data = await apiPost('/api/auth/login', { email, password }, { authenticated: false });
+  saveSessionTokens(data);
+  return data;
+}
+
+export function saveSessionTokens(data) {
   window.localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken);
   window.localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
+}
+
+export async function exchangeBetterAuthSession() {
+  const response = await fetch('/api/auth/exchange', {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
+  const data = await readApiResponse(response);
+  saveSessionTokens(data);
   return data;
 }
 
