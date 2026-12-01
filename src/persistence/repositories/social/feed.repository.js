@@ -48,9 +48,19 @@ export async function findFeedPublications({ userId, since = null, limit }, db =
        FROM publications pub
        LEFT JOIN guilds g ON g.id = pub.guild_id
        WHERE (
-           pub.author_id = $1
-           OR pub.author_id IN (SELECT f.followed_id FROM user_follows f WHERE f.follower_id = $1)
-           OR pub.guild_id IN (SELECT m.guild_id FROM guild_memberships m WHERE m.user_id = $1)
+           (pub.guild_id IS NULL AND (
+             pub.author_id = $1
+             OR pub.author_id IN (SELECT f.followed_id FROM user_follows f WHERE f.follower_id = $1)
+           ))
+           OR pub.guild_id IN (
+             SELECT m.guild_id
+             FROM guild_memberships m
+             JOIN guilds member_guild ON member_guild.id = m.guild_id
+             WHERE m.user_id = $1
+               AND m.status = 'ATIVO'
+               AND member_guild.active = TRUE
+               AND member_guild.closed_at IS NULL
+           )
          )
          AND ($2::timestamptz IS NULL OR pub.created_at > $2::timestamptz)
        ORDER BY pub.created_at DESC, pub.id DESC
@@ -76,7 +86,12 @@ export async function findFollowedUserIds(userId, db = getPool()) {
 /** `true` se `userId` tem vínculo com a guilda `guildId`. */
 export async function isGuildMember({ userId, guildId }, db = getPool()) {
   const rows = await db.unsafe(
-    'SELECT 1 FROM guild_memberships WHERE guild_id = $1 AND user_id = $2 LIMIT 1',
+    `SELECT 1
+       FROM guild_memberships m
+       JOIN guilds g ON g.id = m.guild_id
+      WHERE m.guild_id = $1 AND m.user_id = $2 AND m.status = 'ATIVO'
+        AND g.active = TRUE AND g.closed_at IS NULL
+      LIMIT 1`,
     [guildId, userId],
   );
   return rows.length > 0;

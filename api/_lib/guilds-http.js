@@ -84,7 +84,7 @@ exports.guilds = (req, res) => {
   const feedRoute = feedHttp.feedRouteOf(req);
   if (feedRoute === 'feed') return feedHttp.feed(req, res);
   if (feedRoute === 'feed-posts') return feedHttp.posts(req, res);
-  // DELETE /api/v1/guilds/{id} chega aqui pelo rewrite da vercel.json (?rota=guild&id=...).
+  // GET/DELETE /api/v1/guilds/{id} chega aqui pelo rewrite da vercel.json (?rota=guild&id=...).
   if ((req.query?.rota ?? new URL(req.url || '/', 'http://localhost').searchParams.get('rota')) === 'guild') {
     return exports.guildById(req, res);
   }
@@ -111,5 +111,8 @@ exports.guildById = (req, res, id) =>
   run(res, (route) => {
     const url = new URL(req.url || '/', 'http://localhost');
     const guildId = id ?? req.query?.id ?? url.searchParams.get('id');
+    if (req.method === 'GET') {
+      return route.details({ method: req.method, headers: req.headers, params: { id: guildId } });
+    }
     return route.remove({ method: req.method, headers: req.headers, params: { id: guildId } });
   });

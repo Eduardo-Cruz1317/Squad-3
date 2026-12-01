@@ -9,6 +9,7 @@
 import {
   createGuild as defaultCreateGuild,
   deleteGuild as defaultDeleteGuild,
+  getGuildDetails as defaultGetGuildDetails,
   listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
   listMyGuilds as defaultListMyGuilds,
@@ -54,6 +55,7 @@ export function createGuildsRoute({
   listAvailableGuilds = defaultListAvailableGuilds,
   listMyGuilds = defaultListMyGuilds,
   deleteGuild = defaultDeleteGuild,
+  getGuildDetails = defaultGetGuildDetails,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -107,6 +109,21 @@ export function createGuildsRoute({
     }
   }
 
+  /** GET /api/v1/guilds/{id} -> 200 | 400 | 401 | 404 | 500 */
+  async function details({ method, headers, params } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const authorization = headers?.authorization ?? headers?.Authorization;
+      const userId = authorization === undefined || authorization === null
+        ? null
+        : await requireUser(headers);
+      const result = await getGuildDetails(params?.id, userId);
+      return json(200, result, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
   /**
    * DELETE /api/v1/guilds/{id} -> 204 | 400 | 401 | 403 | 404 | 500 (Issue "Apagar guilda")
    * O id vem de `params.id`; formato do id e papel de admin são validados pela Camada 2.
@@ -122,5 +139,5 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories, list, remove };
+  return { create, categories, list, details, remove };
 }

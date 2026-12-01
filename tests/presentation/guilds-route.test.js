@@ -2,7 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGuildsRoute } from '../../src/presentation/http/guilds-route.js';
 import { createGuildService } from '../../src/business/application/social/guild.service.js';
-import { ForeignKeyViolationError, UnauthenticatedError, UniqueViolationError } from '../../src/shared/errors.js';
+import {
+  ForeignKeyViolationError,
+  UnauthenticatedError,
+  UniqueViolationError,
+  ValidationError,
+} from '../../src/shared/errors.js';
+import { GuildNotFoundError } from '../../src/business/application/social/guild-errors.js';
 
 const AUTH = { authorization: `Bearer ${'A'.repeat(43)}` };
 const authenticated = async () => 42;
@@ -415,6 +421,70 @@ test('GET /guilds?member=me sem sessão -> 401 e o serviço não é chamado', as
   const res = await route.list({ method: 'GET', headers: {}, query: { member: 'me' } });
   assert.equal(res.status, 401);
   assert.equal(called, false);
+});
+
+// ---- GET /api/v1/guilds/{id} (Issue "Visualizar detalhes da guilda") ----------------------------
+
+test('GET /guilds/{id} permite visitante sem credencial e desabilita cache', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: async () => assert.fail('não deve autenticar sem credencial'),
+    getGuildDetails: async (id, userId) => {
+      received = { id, userId };
+      return { id: 12, isMember: false, publications: [] };
+    },
+  });
+  const res = await route.details({ method: 'GET', headers: {}, params: { id: '12' } });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '12', userId: null });
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+});
+
+test('GET /guilds/{id} usa o usuário da sessão validada para decidir o acesso às publicações', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    getGuildDetails: async (id, userId) => {
+      received = { id, userId };
+      return { id: 12, isMember: true, publications: [{ id: 3 }] };
+    },
+  });
+  const res = await route.details({ method: 'GET', headers: AUTH, params: { id: '12' } });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '12', userId: 42 });
+  assert.deepEqual(res.body.publications, [{ id: 3 }]);
+});
+
+test('GET /guilds/{id} com credencial inválida -> 401 e não chama o serviço', async () => {
+  let called = false;
+  const route = createGuildsRoute({
+    requireUser: rejectAuth,
+    getGuildDetails: async () => (called = true),
+  });
+  const res = await route.details({ method: 'GET', headers: AUTH, params: { id: '12' } });
+
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+test('GET /guilds/{id} mapeia id inválido a 400 e guilda encerrada a 404', async () => {
+  const invalidRoute = createGuildsRoute({
+    getGuildDetails: async () => { throw new ValidationError({ id: 'inválido' }); },
+  });
+  assert.equal(
+    (await invalidRoute.details({ method: 'GET', headers: {}, params: { id: 'x' } })).status,
+    400,
+  );
+
+  const missingRoute = createGuildsRoute({
+    getGuildDetails: async () => { throw new GuildNotFoundError(); },
+  });
+  assert.equal(
+    (await missingRoute.details({ method: 'GET', headers: {}, params: { id: '12' } })).status,
+    404,
+  );
 });
 
 // ---- DELETE /api/v1/guilds/{id} (Issue "Apagar guilda") ----------------------------------------

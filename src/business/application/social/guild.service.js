@@ -30,6 +30,7 @@ import {
 } from '../../domain/social/guild-policy.js';
 import { withTransaction as defaultWithTransaction } from '../../../persistence/postgres/transaction.js';
 import * as defaultRepository from '../../../persistence/repositories/social/guilds.repository.js';
+import * as defaultUserDirectory from '../users/user-directory.service.js';
 import { GuildForbiddenError, GuildNotFoundError } from './guild-errors.js';
 
 const nameAlreadyUsed = () =>
@@ -51,7 +52,11 @@ function interpretPersistenceError(error) {
 }
 
 /** Fábrica com dependências injetáveis (permite testar sem banco). */
-export function createGuildService({ repository, withTransaction }) {
+export function createGuildService({
+  repository,
+  withTransaction,
+  userDirectory = defaultUserDirectory,
+}) {
   async function createGuild(payload, userId) {
     // 1. Autenticação/identidade
     const authenticatedUserId = parsePositiveId(userId);
@@ -71,7 +76,12 @@ export function createGuildService({ repository, withTransaction }) {
 
         const guild = await repository.createGuildWithAdmin(
           tx,
-          { name: value.name, categoryId: value.categoryId, adminRole: GUILD_CREATOR_ROLE },
+          {
+            name: value.name,
+            categoryId: value.categoryId,
+            description: value.description,
+            adminRole: GUILD_CREATOR_ROLE,
+          },
           authenticatedUserId,
         );
         return { ...guild, membership: { userId: authenticatedUserId, role: GUILD_CREATOR_ROLE } };
@@ -139,7 +149,7 @@ export function createGuildService({ repository, withTransaction }) {
     try {
       return await withTransaction(async (tx) => {
         const guild = await repository.lockGuildForUpdate(id, tx);
-        if (!guild || !guild.active) throw new GuildNotFoundError();
+        if (!guild || !guild.active || isGuildClosed(guild)) throw new GuildNotFoundError();
 
         const membership = await repository.findMembership(id, authenticatedUserId, tx);
         if (membership?.status === GUILD_MEMBERSHIP_STATUS.ACTIVE) throw alreadyMember();
@@ -241,6 +251,66 @@ export function createGuildService({ repository, withTransaction }) {
     }
   }
 
+  /** Detalhes públicos da guilda; conteúdo do feed é retornado apenas a membros ATIVOS. */
+  async function getGuildDetails(guildId, userId = null) {
+    const parsedGuildId = parseGuildId(guildId);
+    if (parsedGuildId.errors) throw new ValidationError(parsedGuildId.errors);
+
+    let authenticatedUserId = null;
+    if (userId !== null && userId !== undefined) {
+      authenticatedUserId = parsePositiveId(userId);
+      if (authenticatedUserId === null) throw new UnauthenticatedError();
+    }
+
+    async function readDetails(db, membership, guild = null) {
+      const currentGuild = guild ?? await repository.findGuildDetails(parsedGuildId.value, db);
+      if (!currentGuild || !currentGuild.active || isGuildClosed(currentGuild)) {
+        throw new GuildNotFoundError(GUILD_MESSAGES.GUILD_NOT_FOUND_OR_CLOSED);
+      }
+
+      const posts = membership
+        ? await repository.listGuildPublications(parsedGuildId.value, db)
+        : [];
+      const profiles = await userDirectory.getPublicProfiles(posts.map((post) => post.authorId));
+
+      return {
+        id: currentGuild.id,
+        name: currentGuild.name,
+        description: currentGuild.description,
+        categoryId: currentGuild.categoryId,
+        categoryName: currentGuild.categoryName,
+        memberCount: currentGuild.memberCount,
+        createdAt: currentGuild.createdAt,
+        isMember: membership !== null,
+        canEdit: membership?.role === GUILD_ROLES.ADMIN,
+        publications: posts.map((post) => ({
+          id: post.id,
+          content: post.content,
+          createdAt: post.createdAt,
+          author: {
+            id: post.authorId,
+            name: profiles.get(post.authorId)?.name ?? 'Usuário',
+          },
+        })),
+      };
+    }
+
+    if (authenticatedUserId === null) return readDetails(undefined, null);
+
+    return withTransaction(async (tx) => {
+      const guild = await repository.findGuildDetails(parsedGuildId.value, tx);
+      if (!guild || !guild.active || isGuildClosed(guild)) {
+        throw new GuildNotFoundError(GUILD_MESSAGES.GUILD_NOT_FOUND_OR_CLOSED);
+      }
+      const membership = await repository.lockActiveMembershipForRead(
+        parsedGuildId.value,
+        authenticatedUserId,
+        tx,
+      );
+      return readDetails(tx, membership, guild);
+    });
+  }
+
   /**
    * Issue "Apagar guilda": só o administrador encerra a guilda. Encerramento lógico
    * (`closed_at`) + remoção dos vínculos na MESMA transação, com a linha da guilda bloqueada.
@@ -267,7 +337,16 @@ export function createGuildService({ repository, withTransaction }) {
     });
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds, joinGuild, leaveGuild, deleteGuild };
+  return {
+    createGuild,
+    listGuildCategories,
+    listAvailableGuilds,
+    listMyGuilds,
+    joinGuild,
+    leaveGuild,
+    deleteGuild,
+    getGuildDetails,
+  };
 }
 
 const defaultService = createGuildService({
@@ -282,3 +361,4 @@ export const joinGuild = defaultService.joinGuild;
 export const leaveGuild = defaultService.leaveGuild;
 export const listMyGuilds = defaultService.listMyGuilds;
 export const deleteGuild = defaultService.deleteGuild;
+export const getGuildDetails = defaultService.getGuildDetails;
