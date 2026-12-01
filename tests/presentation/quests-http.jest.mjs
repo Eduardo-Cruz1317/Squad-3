@@ -195,4 +195,41 @@ describe('quests-http (adaptador)', () => {
     expect(normal.body).toEqual({ quests: [] });
     expect(validationService.listPendingValidations).toHaveBeenCalledTimes(0);
   });
+
+  // Função única do Squad 2: modelos, categorias e concluir também chegam por rewrite em /api/v1/quests.
+  test.each([
+    ['req.query (Vercel)', { url: '/api/v1/quest-modelos', query: { rota: 'modelos' } }],
+    ['query na URL', { url: '/api/v1/quests?rota=modelos' }],
+    ['caminho (servidor local)', { url: '/api/v1/quest-modelos' }],
+  ])('modelos pela função de quests: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(1);
+    modelService.listActiveModels.mockResolvedValue([{ id: 7 }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', headers: AUTH, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ templates: [{ id: 7 }] });
+    expect(service.listQuests).not.toHaveBeenCalled();
+  });
+
+  test('categorias pela função de quests mantém o cache público', async () => {
+    service.listQuestCategories.mockResolvedValue([{ id: 1, name: 'Prova' }]);
+    const res = fakeResponse();
+    await quests({ method: 'GET', url: '/api/v1/quests?rota=categorias', headers: {} }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ categories: [{ id: 1, name: 'Prova' }] });
+    expect(res.headers['cache-control']).toBe(PUBLICO);
+  });
+
+  test.each([
+    ['rewrite com req.query', { url: '/api/v1/quests/55/concluir', query: { rota: 'concluir', id: '55' } }],
+    ['rewrite com id na URL', { url: '/api/v1/quests?rota=concluir&id=55' }],
+    ['caminho (servidor local)', { url: '/api/v1/quests/55/concluir' }],
+  ])('concluir pela função de quests recebe o id certo: %s', async (_caso, extra) => {
+    requireUser.mockResolvedValue(3);
+    service.completeQuest.mockResolvedValue({ questId: 55, status: 'concluida' });
+    const res = fakeResponse();
+    await quests({ method: 'PATCH', headers: { ...AUTH, 'idempotency-key': 'chave-teste-0001' }, ...extra }, res);
+    expect(res.statusCode).toBe(200);
+    expect(service.completeQuest).toHaveBeenCalledWith(3, 55, 'chave-teste-0001');
+  });
 });

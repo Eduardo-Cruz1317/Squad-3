@@ -6,7 +6,7 @@ import { apiGet } from './http';
 import { mockResponse } from './mock-utils';
 
 const LIMITE_INICIO = 5;
-// Toda quest precisa da aprovação de um monitor antes de ser concluída.
+// Quest de guilda precisa da aprovação de um monitor antes de ser concluída.
 const STATUS_POR_VALIDACAO = { aguardando: 'awaiting', rejeitada: 'rejected' };
 
 const FORMATO_PRAZO = new Intl.DateTimeFormat('pt-BR', {

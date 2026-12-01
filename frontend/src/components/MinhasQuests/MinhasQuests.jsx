@@ -22,7 +22,7 @@ function formatarPrazo(iso) {
   return Number.isNaN(data.getTime()) ? '—' : FORMATO_PRAZO.format(data);
 }
 
-// Toda quest precisa ser aprovada por um monitor antes de poder ser concluída.
+// Quest de guilda precisa ser aprovada por um monitor antes de poder ser concluída.
 function dicaDeValidacao(quest) {
   if (quest.validationStatus === 'aguardando') return 'Aguardando a validação de um monitor para poder concluir.';
   if (quest.validationStatus === 'rejeitada') {
@@ -191,7 +191,7 @@ export default function MinhasQuests() {
         <div className={styles.pageTitle}>
           {MODO_DEMONSTRACAO && <span className={styles.demoBadge}>Modo demonstração · nada é salvo</span>}
           <h1>Minhas quests</h1>
-          <p>Quests pendentes, por ordem de prazo. Cada quest precisa ser validada por um monitor antes de ser concluída.</p>
+          <p>Quests pendentes, por ordem de prazo. Quests de guilda precisam da validação de um monitor antes de serem concluídas.</p>
         </div>
         <div className={styles.headerActions}>
           {pendentesMonitor !== null && (

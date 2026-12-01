@@ -198,13 +198,13 @@ describe('GET /quest-modelos (rota + serviço)', () => {
 });
 
 describe('POST /quests (rota + serviço)', () => {
-  test('cria pendente e aguardando validação do monitor, dono da sessão, com XP, dificuldade e categoria do modelo', async () => {
+  test('cria pendente, sem validação (quest comum), dono da sessão, com XP, dificuldade e categoria do modelo', async () => {
     const { route, stack } = wire();
     const res = await create(route, 42);
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       id: 1, userId: 42, templateId: 1, status: 'pendente', xp: 50, difficulty: 'dificil',
-      isGuild: false, guildId: null, validationStatus: 'aguardando', deadline: '2026-12-05T21:00:00.000Z',
+      isGuild: false, guildId: null, validationStatus: 'nao_requerida', deadline: '2026-12-05T21:00:00.000Z',
     });
     expect(res.body.category).toMatchObject({ id: 1, name: 'Prova' });
     expect(res.headers['Cache-Control']).toBe('no-store');
@@ -245,14 +245,14 @@ describe('POST /quests (rota + serviço)', () => {
     expect(stack.log.rollbacks).toBe(1);
   });
 
-  test('Horas Complementares: validação aguardando e exige durationHours', async () => {
+  test('Horas Complementares individual: exige durationHours e não precisa de validação', async () => {
     const { route } = wire();
     const missing = await create(route, 42, { ...BODY, templateId: 6 });
     expect(missing.status).toBe(400);
     expect(missing.body.fields.durationHours).toBeTruthy();
     const ok = await create(route, 42, { ...BODY, templateId: 6, durationHours: 2.5 });
     expect(ok.status).toBe(201);
-    expect(ok.body).toMatchObject({ validationStatus: 'aguardando', durationHours: 2.5, xp: 20 });
+    expect(ok.body).toMatchObject({ validationStatus: 'nao_requerida', durationHours: 2.5, xp: 20 });
   });
 
   test('durationHours em modelo que não é Horas Complementares é ignorado', async () => {
@@ -260,7 +260,7 @@ describe('POST /quests (rota + serviço)', () => {
     const res = await create(route, 42, { ...BODY, durationHours: 3 });
     expect(res.status).toBe(201);
     expect(res.body.durationHours).toBeNull();
-    expect(res.body.validationStatus).toBe('aguardando');
+    expect(res.body.validationStatus).toBe('nao_requerida');
     expect(stack.state.quests.at(-1).durationHours).toBeNull();
   });
 
@@ -421,15 +421,16 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     expect(stack.state.completions).toHaveLength(0);
   });
 
-  test('toda quest nasce aguardando -> não conclui até o monitor aprovar', async () => {
+  test('quest comum (inclusive Horas Complementares) conclui direto; só a de guilda espera o monitor', async () => {
     const { route } = wire();
     await create(route, 42);
     await create(route, 42, { ...BODY, templateId: 6, durationHours: 3 });
-    expect((await complete(route, 42, 1, 'chave-numero-0001')).status).toBe(403);
-    expect((await complete(route, 42, 2, 'chave-numero-0002')).status).toBe(403);
+    await create(route, 42, { ...BODY, guildId: 5 });
+    expect((await complete(route, 42, 1, 'chave-numero-0001')).status).toBe(200);
+    expect((await complete(route, 42, 2, 'chave-numero-0002')).status).toBe(200);
+    expect((await complete(route, 42, 3, 'chave-numero-0003')).status).toBe(403);
     await approveAll(route);
-    expect((await complete(route, 42, 1, 'chave-numero-0003')).status).toBe(200);
-    expect((await complete(route, 42, 2, 'chave-numero-0004')).status).toBe(200);
+    expect((await complete(route, 42, 3, 'chave-numero-0004')).status).toBe(200);
   });
 
   test('segunda conclusão -> 409 "Quest já concluída" e o XP não muda', async () => {

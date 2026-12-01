@@ -1,6 +1,6 @@
 // CAMADA 2 — Negócio / subcamada Domínio | Squad 2 (Quests)
-// Validação de quest por monitor: toda quest nasce aguardando validação e só pode ser
-// concluída depois que um monitor aprova. Sem I/O.
+// Validação de quest por monitor: só a quest de GUILDA nasce aguardando validação e só pode ser
+// concluída depois que um monitor aprova. Quest comum (individual) é concluída direto. Sem I/O.
 import { normalizeText, parsePositiveId } from './quest-policy.js';
 
 export const VALIDATION_STATUS = Object.freeze({
@@ -16,11 +16,11 @@ export const COMPLEMENTARY_HOURS_CATEGORY = 'Horas Complementares';
 export const COMPLETION_BLOCKED_VALIDATION = Object.freeze([VALIDATION_STATUS.AWAITING, VALIDATION_STATUS.REJECTED]);
 
 /**
- * Toda quest nasce aguardando a validação de um monitor (individual, guilda ou Horas Complementares).
- * Quem chama ainda passa { isGuild, categoryName }; a regra não depende mais deles.
+ * Só quest vinculada a uma guilda espera o monitor; quest comum não precisa de validação
+ * (a categoria, inclusive Horas Complementares, não muda isso).
  */
-export function initialValidationStatus() {
-  return VALIDATION_STATUS.AWAITING;
+export function initialValidationStatus({ isGuild = false } = {}) {
+  return isGuild ? VALIDATION_STATUS.AWAITING : VALIDATION_STATUS.NOT_REQUIRED;
 }
 
 /** Papéis de conta (users.role). */
