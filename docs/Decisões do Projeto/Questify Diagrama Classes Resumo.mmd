@@ -14,6 +14,7 @@ classDiagram
     class Guilda
     class VinculoGuilda
     class Publicacao
+    class SeguimentoUsuario
     class Comentario
   }
   namespace Squad4 {
@@ -37,7 +38,10 @@ classDiagram
   Usuario "1" --> "0..*" ConclusaoQuest
   Guilda "1" --> "0..*" VinculoGuilda
   Usuario "1" --> "0..*" VinculoGuilda
-  Guilda "1" --> "0..*" Publicacao
+  Guilda "0..1" --> "0..*" Publicacao : opcional
+  Usuario "1" --> "0..*" Publicacao : autor
+  Usuario "1" --> "0..*" SeguimentoUsuario : segue
+  Usuario "1" --> "0..*" SeguimentoUsuario : seguido
   Publicacao "1" --> "0..*" Comentario
   Usuario "1" --> "0..1" Carteira
   Carteira "1" *-- "0..*" LancamentoGold

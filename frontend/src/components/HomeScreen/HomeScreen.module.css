@@ -84,3 +84,29 @@
     flex: none;
   }
 }
+
+/* Gesto de puxar para atualizar (mobile) */
+.pull {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  overflow: hidden;
+  font-size: var(--text-md);
+  color: var(--color-muted);
+}
+
+.pullSpin {
+  animation: pull-spin 0.9s linear infinite;
+}
+
+@keyframes pull-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pullSpin {
+    animation: none;
+  }
+}

@@ -13,11 +13,37 @@
 }
 
 .title {
+  margin-right: auto;
   font-family: var(--font-heading);
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   line-height: normal;
   color: var(--color-ink);
+}
+
+/* Atualizar: só o ícone no mobile (lá também vale puxar a tela para baixo); com rótulo no desktop. */
+.refresh {
+  flex: 0 0 auto;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+}
+
+.refreshLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice {
+  font-size: var(--text-md);
+  color: var(--color-muted);
 }
 
 /* Filtros não aparecem no mobile (frame 5:2). */
@@ -176,6 +202,8 @@
 }
 
 .text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-lg);
   line-height: 22px;
   color: var(--color-ink);
@@ -266,6 +294,18 @@
 @media (min-width: 768px) {
   .filters {
     display: flex;
+  }
+
+  .refresh {
+    min-height: 40px;
+  }
+
+  .refreshLabel {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
   }
 
   .item {
