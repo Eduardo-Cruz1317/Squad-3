@@ -2,7 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGuildsRoute } from '../../src/presentation/http/guilds-route.js';
 import { createGuildService } from '../../src/business/application/social/guild.service.js';
-import { ForeignKeyViolationError, UnauthenticatedError, UniqueViolationError } from '../../src/shared/errors.js';
+import {
+  ForeignKeyViolationError,
+  UnauthenticatedError,
+  UniqueViolationError,
+  ValidationError,
+} from '../../src/shared/errors.js';
+import { GuildNotFoundError } from '../../src/business/application/social/guild-errors.js';
 
 const AUTH = { authorization: `Bearer ${'A'.repeat(43)}` };
 const authenticated = async () => 42;
@@ -94,21 +100,123 @@ test('GET categorias -> 200 com lista; sem sessão -> 401; outro método -> 405'
   assert.equal(wrongMethod.headers.Allow, 'GET');
 });
 
+// ---- GET /api/v1/guilds — Issue "Visualizar guildas disponíveis" -------------------------------
+
+test('GET /guilds sem sessão -> 401 e o serviço não é chamado', async () => {
+  let called = false;
+  const route = createGuildsRoute({ requireUser: rejectAuth, listAvailableGuilds: async () => (called = true) });
+  const res = await route.list({ method: 'GET', headers: {} });
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+test('GET /guilds com sucesso -> 200 e repassa a query (search/limit/offset) ao serviço', async () => {
+  let received;
+  const body = { guilds: [{ id: 1, name: 'Física Básica' }], hasMore: false, limit: 20, offset: 0 };
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    listAvailableGuilds: async (query, userId) => {
+      received = { query, userId };
+      return body;
+    },
+  });
+  const res = await route.list({ method: 'GET', headers: AUTH, query: { search: 'física', limit: '10' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, body);
+  assert.deepEqual(received, { query: { search: 'física', limit: '10' }, userId: 42 });
+});
+
+test('GET /guilds sem query -> chama o serviço com {} (padrões ficam a cargo da Camada 2)', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    listAvailableGuilds: async (query) => {
+      received = query;
+      return { guilds: [], hasMore: false, limit: 20, offset: 0 };
+    },
+  });
+  await route.list({ method: 'GET', headers: AUTH });
+  assert.deepEqual(received, {});
+});
+
+test('método diferente de GET em /guilds (list) -> 405 com Allow: GET', async () => {
+  const route = createGuildsRoute({ requireUser: authenticated });
+  const res = await route.list({ method: 'POST', headers: AUTH });
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.Allow, 'GET');
+});
+
+test('limit/offset inválidos (ValidationError da Camada 2) -> 400 com `fields`', async () => {
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    listAvailableGuilds: async () => {
+      throw new (await import('../../src/shared/errors.js')).ValidationError({ limit: 'O limite deve ser um número inteiro entre 1 e 20.' });
+    },
+  });
+  const res = await route.list({ method: 'GET', headers: AUTH, query: { limit: '21' } });
+  assert.equal(res.status, 400);
+  assert.ok(res.body.fields.limit);
+});
+
 // ---- Camada 1 + serviço real (Camada 2) com repositório em memória -----------------------------
 // Cobre a seção "Testes" da tarefa pelo caminho completo rota -> serviço -> repositório.
 
 function buildRoute({ raceOnInsert } = {}) {
-  const store = { guilds: [], memberships: [], categories: [{ id: 1, name: 'Matemática' }] };
+  const store = {
+    guilds: [],
+    memberships: [],
+    categories: [{ id: 1, name: 'Matemática' }],
+    users: { 42: 'Ana Souza', 7: 'Marcos Ribeiro' },
+  };
   const repository = {
     findCategoryById: async (id) => store.categories.find((c) => c.id === id) ?? null,
     findByName: async (name) => store.guilds.find((g) => g.name.toLowerCase() === name.toLowerCase()) ?? null,
     listCategories: async () => store.categories,
     createGuildWithAdmin: async (tx, { name, categoryId, adminRole }, userId) => {
       if (raceOnInsert) throw raceOnInsert;
-      const guild = { id: store.guilds.length + 1, name, categoryId, createdAt: 'agora' };
+      const guild = { id: store.guilds.length + 1, name, categoryId, createdAt: store.guilds.length };
       store.guilds.push(guild);
       store.memberships.push({ guildId: guild.id, userId, role: adminRole });
       return guild;
+    },
+    // Fake de `findAvailableGuilds`: todo guild criado no teste conta como disponível
+    // (o filtro ativa+pública é garantia da Camada 3/SQL real, coberta à parte com Postgres).
+    findAvailableGuilds: async ({ search, limit, offset }) => {
+      const matches = store.guilds.filter(
+        (guild) => !search || guild.name.toLowerCase().includes(search.toLowerCase()),
+      );
+      const ordered = [...matches].sort((a, b) => b.createdAt - a.createdAt);
+      const page = ordered.slice(offset, offset + limit + 1);
+      const guilds = page.slice(0, limit).map((guild) => ({
+        id: guild.id,
+        name: guild.name,
+        categoryId: guild.categoryId,
+        categoryName: store.categories.find((c) => c.id === guild.categoryId)?.name ?? null,
+        memberCount: store.memberships.filter((m) => m.guildId === guild.id).length,
+        createdAt: guild.createdAt,
+      }));
+      return { guilds, hasMore: page.length > limit };
+    },
+    // Fake de `findMemberGuilds`: `joinedAt` = ordem de inserção do vínculo; nomes vêm de `store.users`.
+    findMemberGuilds: async ({ userId, search, limit, offset, membersPreviewLimit }) => {
+      const mine = store.memberships
+        .map((membership, joinedAt) => ({ ...membership, joinedAt }))
+        .filter((m) => m.userId === userId)
+        .map((m) => ({ membership: m, guild: store.guilds.find((g) => g.id === m.guildId) }))
+        .filter(({ guild }) => !search || guild.name.toLowerCase().includes(search.toLowerCase()))
+        .sort((a, b) => b.membership.joinedAt - a.membership.joinedAt);
+      const page = mine.slice(offset, offset + limit + 1);
+      const guilds = page.slice(0, limit).map(({ guild, membership }) => {
+        const members = store.memberships.filter((m) => m.guildId === guild.id);
+        return {
+          id: guild.id,
+          name: guild.name,
+          memberCount: members.length,
+          role: membership.role,
+          members: members.slice(0, membersPreviewLimit).map((m) => ({ name: store.users[m.userId] })),
+        };
+      });
+      return { guilds, hasMore: page.length > limit };
     },
   };
   const service = createGuildService({ repository, withTransaction: (work) => work({}) });
@@ -177,4 +285,313 @@ test('corrida: UNIQUE/FK no banco depois das pré-verificações vira 409/400/40
 
   const user = await post(buildRoute({ raceOnInsert: new ForeignKeyViolationError('userId') }).route, { name: 'Física Básica', categoryId: 1 });
   assert.equal(user.status, 401);
+});
+
+// ---- GET /api/v1/guilds (list) + serviço real (Camada 2) com repositório em memória ------------
+
+const list = (route, query) => route.list({ method: 'GET', headers: AUTH, query });
+
+test('sem query -> até 20 guildas, mais recentes primeiro (created_at DESC, id estável)', async () => {
+  const { route } = buildRoute();
+  for (let i = 1; i <= 25; i += 1) {
+    assert.equal((await post(route, { name: `Guilda ${i}`, categoryId: 1 })).status, 201);
+  }
+  const res = await list(route);
+  assert.equal(res.status, 200);
+  assert.equal(res.body.guilds.length, 20);
+  assert.equal(res.body.limit, 20);
+  assert.equal(res.body.offset, 0);
+  assert.equal(res.body.hasMore, true);
+  assert.equal(res.body.guilds[0].name, 'Guilda 25');
+  assert.equal(res.body.guilds.at(-1).name, 'Guilda 6');
+});
+
+test('paginação com offset não duplica nem pula resultados', async () => {
+  const { route } = buildRoute();
+  for (let i = 1; i <= 25; i += 1) await post(route, { name: `Guilda ${i}`, categoryId: 1 });
+
+  const page1 = await list(route, { limit: '20', offset: '0' });
+  const page2 = await list(route, { limit: '20', offset: '20' });
+  assert.equal(page1.body.hasMore, true);
+  assert.equal(page2.body.hasMore, false);
+  assert.equal(page2.body.guilds.length, 5);
+  const ids = [...page1.body.guilds, ...page2.body.guilds].map((g) => g.id);
+  assert.equal(new Set(ids).size, 25); // sem duplicatas
+});
+
+test('busca por nome filtra, sem diferenciar maiúsculas/minúsculas', async () => {
+  const { route } = buildRoute();
+  await post(route, { name: 'Física Básica', categoryId: 1 });
+  await post(route, { name: 'Cálculo I', categoryId: 1 });
+
+  const res = await list(route, { search: 'física' });
+  assert.equal(res.body.guilds.length, 1);
+  assert.equal(res.body.guilds[0].name, 'Física Básica');
+});
+
+test('retorna categoria e total de membros de cada guilda', async () => {
+  const { route } = buildRoute();
+  await post(route, { name: 'Física Básica', categoryId: 1 });
+
+  const res = await list(route);
+  assert.equal(res.body.guilds[0].categoryName, 'Matemática');
+  assert.equal(res.body.guilds[0].memberCount, 1); // o criador, como admin
+});
+
+test('nenhuma guilda correspondente -> lista vazia (não é erro)', async () => {
+  const { route } = buildRoute();
+  const res = await list(route, { search: 'não existe' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.guilds, []);
+  assert.equal(res.body.hasMore, false);
+});
+
+test('limit acima de 20 -> 400; limit/offset não numéricos -> 400', async () => {
+  const { route } = buildRoute();
+  for (const query of [{ limit: '21' }, { limit: '0' }, { limit: 'abc' }, { offset: '-1' }, { offset: 'abc' }]) {
+    const res = await list(route, query);
+    assert.equal(res.status, 400);
+  }
+});
+
+// ---- GET /api/v1/guilds?member=me ("Suas guildas" do Início) -----------------------------------
+
+test('GET /guilds?member=me chama listMyGuilds (e não listAvailableGuilds) com a query e o userId', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    listAvailableGuilds: async () => assert.fail('não deveria listar as disponíveis'),
+    listMyGuilds: async (query, userId) => {
+      received = { query, userId };
+      return { guilds: [], hasMore: false, limit: 3, offset: 0 };
+    },
+  });
+  const res = await route.list({ method: 'GET', headers: AUTH, query: { member: 'me', limit: '3' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { query: { member: 'me', limit: '3' }, userId: 42 });
+});
+
+test('member=me lista as guildas criadas pelo usuário, mais recentes primeiro, com papel e membros', async () => {
+  const { route } = buildRoute();
+  await post(route, { name: 'Cálculo I', categoryId: 1 });
+  await post(route, { name: 'Física Básica', categoryId: 1 });
+
+  const res = await list(route, { member: 'me' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.guilds.map((g) => g.name), ['Física Básica', 'Cálculo I']);
+  assert.equal(res.body.guilds[0].role, 'admin');
+  assert.equal(res.body.guilds[0].memberCount, 1);
+  assert.deepEqual(res.body.guilds[0].members, [{ name: 'Ana Souza' }]);
+});
+
+test('member=me não traz guildas de que o usuário não participa', async () => {
+  const { route, store } = buildRoute();
+  await post(route, { name: 'Minha Guilda', categoryId: 1 });
+  store.guilds.push({ id: 99, name: 'Guilda de Outro', categoryId: 1, createdAt: 99 });
+  store.memberships.push({ guildId: 99, userId: 7, role: 'admin' });
+
+  const res = await list(route, { member: 'me' });
+  assert.deepEqual(res.body.guilds.map((g) => g.name), ['Minha Guilda']);
+});
+
+test('member=me respeita limit=3 e informa hasMore', async () => {
+  const { route } = buildRoute();
+  for (let i = 1; i <= 4; i += 1) await post(route, { name: `Guilda ${i}`, categoryId: 1 });
+
+  const res = await list(route, { member: 'me', limit: '3' });
+  assert.equal(res.body.guilds.length, 3);
+  assert.equal(res.body.guilds[0].name, 'Guilda 4');
+  assert.equal(res.body.hasMore, true);
+});
+
+test('member com valor diferente de "me" ou limit inválido -> 400 com `fields`', async () => {
+  const { route } = buildRoute();
+  const invalidMember = await list(route, { member: '7' });
+  assert.equal(invalidMember.status, 400);
+  assert.ok(invalidMember.body.fields.member);
+
+  const invalidLimit = await list(route, { member: 'me', limit: '21' });
+  assert.equal(invalidLimit.status, 400);
+  assert.ok(invalidLimit.body.fields.limit);
+});
+
+test('GET /guilds?member=me sem sessão -> 401 e o serviço não é chamado', async () => {
+  let called = false;
+  const route = createGuildsRoute({ requireUser: rejectAuth, listMyGuilds: async () => (called = true) });
+  const res = await route.list({ method: 'GET', headers: {}, query: { member: 'me' } });
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+// ---- GET /api/v1/guilds/{id} (Issue "Visualizar detalhes da guilda") ----------------------------
+
+test('GET /guilds/{id} permite visitante sem credencial e desabilita cache', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: async () => assert.fail('não deve autenticar sem credencial'),
+    getGuildDetails: async (id, userId) => {
+      received = { id, userId };
+      return { id: 12, isMember: false, publications: [] };
+    },
+  });
+  const res = await route.details({ method: 'GET', headers: {}, params: { id: '12' } });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '12', userId: null });
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+});
+
+test('GET /guilds/{id} usa o usuário da sessão validada para decidir o acesso às publicações', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    getGuildDetails: async (id, userId) => {
+      received = { id, userId };
+      return { id: 12, isMember: true, publications: [{ id: 3 }] };
+    },
+  });
+  const res = await route.details({ method: 'GET', headers: AUTH, params: { id: '12' } });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '12', userId: 42 });
+  assert.deepEqual(res.body.publications, [{ id: 3 }]);
+});
+
+test('GET /guilds/{id} com credencial inválida -> 401 e não chama o serviço', async () => {
+  let called = false;
+  const route = createGuildsRoute({
+    requireUser: rejectAuth,
+    getGuildDetails: async () => (called = true),
+  });
+  const res = await route.details({ method: 'GET', headers: AUTH, params: { id: '12' } });
+
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+test('GET /guilds/{id} mapeia id inválido a 400 e guilda encerrada a 404', async () => {
+  const invalidRoute = createGuildsRoute({
+    getGuildDetails: async () => { throw new ValidationError({ id: 'inválido' }); },
+  });
+  assert.equal(
+    (await invalidRoute.details({ method: 'GET', headers: {}, params: { id: 'x' } })).status,
+    400,
+  );
+
+  const missingRoute = createGuildsRoute({
+    getGuildDetails: async () => { throw new GuildNotFoundError(); },
+  });
+  assert.equal(
+    (await missingRoute.details({ method: 'GET', headers: {}, params: { id: '12' } })).status,
+    404,
+  );
+});
+
+// ---- DELETE /api/v1/guilds/{id} (Issue "Apagar guilda") ----------------------------------------
+
+const remove = (route, id) => route.remove({ method: 'DELETE', headers: AUTH, params: { id } });
+
+function buildDeleteRoute(requesterId = 42) {
+  const store = {
+    guilds: [{ id: 5, name: 'Física Básica', closedAt: null }],
+    memberships: [
+      { guildId: 5, userId: 42, role: 'admin', status: 'ATIVO' },
+      { guildId: 5, userId: 77, role: 'member', status: 'ATIVO' },
+    ],
+  };
+  const repository = {
+    lockGuildForClosure: async (id) => store.guilds.find((g) => g.id === id) ?? null,
+    findMembership: async (guildId, userId) =>
+      store.memberships.find((m) => m.guildId === guildId && m.userId === userId) ?? null,
+    closeGuild: async (id) => {
+      store.guilds.find((g) => g.id === id).closedAt = new Date();
+    },
+    deleteMembershipsByGuild: async (id) => {
+      store.memberships = store.memberships.filter((m) => m.guildId !== id);
+    },
+  };
+  const service = createGuildService({ repository, withTransaction: (work) => work({}) });
+  return { store, route: createGuildsRoute({ requireUser: async () => requesterId, ...service }) };
+}
+
+test('DELETE sem sessão válida -> 401 e o serviço não é chamado', async () => {
+  let called = false;
+  const route = createGuildsRoute({ requireUser: rejectAuth, deleteGuild: async () => (called = true) });
+  const res = await route.remove({ method: 'DELETE', headers: {}, params: { id: '5' } });
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+test('DELETE com sucesso -> 204 sem corpo e repassa id e userId ao serviço', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    deleteGuild: async (id, userId) => {
+      received = { id, userId };
+    },
+  });
+  const res = await remove(route, '5');
+  assert.equal(res.status, 204);
+  assert.equal(res.body, undefined);
+  assert.deepEqual(received, { id: '5', userId: 42 });
+});
+
+test('DELETE: erro inesperado -> 500 sem vazar detalhes', async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const route = createGuildsRoute({
+      requireUser: authenticated,
+      deleteGuild: async () => {
+        throw new Error('senha do banco: segredo');
+      },
+    });
+    const res = await remove(route, '5');
+    assert.equal(res.status, 500);
+    assert.ok(!JSON.stringify(res.body).includes('segredo'));
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test('método diferente de DELETE em /guilds/{id} -> 405 com Allow: DELETE', async () => {
+  const route = createGuildsRoute({ requireUser: authenticated });
+  const res = await route.remove({ method: 'GET', headers: AUTH, params: { id: '5' } });
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.Allow, 'DELETE');
+});
+
+test('DELETE com id inválido -> 400 e nada é alterado', async () => {
+  const { route, store } = buildDeleteRoute();
+  for (const id of ['abc', '0', '-1', '1.5', undefined]) {
+    const res = await remove(route, id);
+    assert.equal(res.status, 400);
+  }
+  assert.equal(store.guilds[0].closedAt, null);
+});
+
+test('DELETE pelo admin -> 204, guilda encerrada (linha preservada) e vínculos removidos', async () => {
+  const { route, store } = buildDeleteRoute();
+  const res = await remove(route, '5');
+  assert.equal(res.status, 204);
+  assert.equal(store.guilds.length, 1);
+  assert.ok(store.guilds[0].closedAt);
+  assert.equal(store.memberships.length, 0);
+});
+
+test('DELETE de guilda já encerrada ou inexistente -> 404', async () => {
+  const { route } = buildDeleteRoute();
+  assert.equal((await remove(route, '5')).status, 204);
+  assert.equal((await remove(route, '5')).status, 404);
+  assert.equal((await remove(route, '999')).status, 404);
+});
+
+test('DELETE por membro comum ou visitante -> 403 e a guilda continua ativa', async () => {
+  for (const requesterId of [77, 88]) {
+    const { route, store } = buildDeleteRoute(requesterId);
+    const res = await remove(route, '5');
+    assert.equal(res.status, 403);
+    assert.equal(store.guilds[0].closedAt, null);
+    assert.equal(store.memberships.length, 2);
+  }
 });
