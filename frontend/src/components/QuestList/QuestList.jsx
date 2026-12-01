@@ -8,10 +8,12 @@ import { ClockSmallIcon, PlusIcon } from '@/components/icons';
 import { completeQuest } from '@/services/quests';
 import styles from './QuestList.module.css';
 
-// Estados das quests da Squad 2 (docs/squad-2-convencoes.md): pendente, aguardando validação, concluída.
+// Estados das quests da Squad 2 (docs/squad-2-convencoes.md): pendente, aguardando validação do monitor,
+// recusada pelo monitor e concluída. Só a pendente (já validada) tem o botão Concluir.
 const STATUS = {
   pending: { label: 'Pendente', tone: 'info', action: 'Concluir' },
   awaiting: { label: 'Aguardando validação', tone: 'gold', action: null },
+  rejected: { label: 'Recusada', tone: 'error', action: null },
   completed: { label: 'Concluída', tone: 'sky', action: null },
 };
 

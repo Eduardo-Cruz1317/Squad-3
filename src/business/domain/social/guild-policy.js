@@ -25,6 +25,10 @@ export const GUILD_ERROR_CODES = Object.freeze({
 // Issue "Visualizar guildas disponíveis": página de até 20 guildas por vez.
 export const GUILD_LISTING_DEFAULT_LIMIT = 20;
 export const GUILD_LISTING_MAX_LIMIT = 20;
+/** Valor aceito em `?member=` (por enquanto só as guildas do próprio usuário). */
+export const GUILD_MEMBER_FILTER_ME = 'me';
+/** Quantos membros cada guilda de "Suas guildas" traz para os avatares do card. */
+export const GUILD_MEMBERS_PREVIEW_LIMIT = 3;
 
 export const GUILD_MESSAGES = Object.freeze({
   NAME_LENGTH: `O nome da guilda deve ter entre ${GUILD_NAME_MIN_LENGTH} e ${GUILD_NAME_MAX_LENGTH} caracteres.`,
@@ -44,6 +48,7 @@ export const GUILD_MESSAGES = Object.freeze({
   NEW_ADMIN_INVALID: 'O novo administrador deve ser um identificador numérico positivo.',
   NEW_ADMIN_SELF: 'O novo administrador deve ser outra pessoa.',
   NEW_ADMIN_NOT_MEMBER: 'O novo administrador deve ser um membro desta guilda.',
+  MEMBER_INVALID: `O filtro member aceita somente "${GUILD_MEMBER_FILTER_ME}".`,
 });
 
 /** NFC + espaços colapsados + trim, para que "Física  Básica " e "Física Básica" sejam o mesmo nome. */
@@ -177,4 +182,17 @@ export function decideAdminLeave({ otherMemberIds, newAdminId }) {
   if (newAdminId === null || newAdminId === undefined) return ADMIN_LEAVE_DECISION.REQUIRE_NEW_ADMIN;
   if (!otherMemberIds.includes(newAdminId)) return ADMIN_LEAVE_DECISION.INVALID_NEW_ADMIN;
   return ADMIN_LEAVE_DECISION.TRANSFER;
+}
+/**
+ * Valida `{ member, search, limit, offset }` da listagem "Suas guildas".
+ * `member` precisa ser "me"; os demais seguem as mesmas regras da listagem de disponíveis.
+ */
+export function validateListMyGuildsInput(params) {
+  const input = params && typeof params === 'object' && !Array.isArray(params) ? params : {};
+  const { value, errors } = validateListAvailableGuildsInput(input);
+  const memberError = input.member === GUILD_MEMBER_FILTER_ME ? null : GUILD_MESSAGES.MEMBER_INVALID;
+  if (errors || memberError) {
+    return { value: null, errors: { ...errors, ...(memberError ? { member: memberError } : {}) } };
+  }
+  return { value, errors: null };
 }

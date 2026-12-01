@@ -165,6 +165,7 @@ const server = createServer(async (req, res) => {
   const questComplete = /^\/api\/v1\/quests\/([^/]+)\/concluir\/?$/.exec(url.pathname);
   if (questComplete) return questsHttp.complete(req, res, questComplete[1]);
   if (url.pathname === '/api/v1/quest-categories') return questsHttp.categories(req, res);
+  if (url.pathname === '/api/v1/quest-validacoes') return questsHttp.validations(req, res);
   if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
     try {
       await handleAuth(req, res, url.pathname);
