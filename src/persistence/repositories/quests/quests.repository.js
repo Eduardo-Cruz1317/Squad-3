@@ -147,6 +147,20 @@ export async function listActive(db = getPool(), { userId, categoryId = null }) 
   return rows.map(toQuest);
 }
 
+/** Quests concluídas pelo usuário, incluindo data e XP registrados na conclusão. */
+export async function listCompleted(db = getPool(), { userId }) {
+  const rows = await db.unsafe(
+    `SELECT ${QUEST_COLUMNS}, qc.completed_at, qc.xp_awarded
+       FROM quest_completions qc
+       JOIN quests q ON q.id = qc.quest_id
+       JOIN quest_categories c ON c.id = q.category_id
+      WHERE qc.user_id = $1
+      ORDER BY qc.completed_at DESC, q.id DESC`,
+    [userId],
+  );
+  return rows.map((row) => ({ ...toQuest(row), completedAt: toIsoDateTime(row.completed_at), xpAwarded: Number(row.xp_awarded) }));
+}
+
 /**
  * Marca como concluída só se ainda estiver em um status concluível e dentro do prazo (comparado com NOW() do banco)
  * e sem validação bloqueante (fecha a corrida entre a leitura da quest e o UPDATE).

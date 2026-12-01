@@ -48,6 +48,9 @@ export const listQuests = (categoryId) => {
   return request(`/api/v1/quests${query}`).then((data) => data.quests);
 };
 
+export const listCompletedQuests = () =>
+  request('/api/v1/quests?rota=concluidas').then((data) => data.quests);
+
 export const createQuest = (quest) => request('/api/v1/quests', { method: 'POST', body: quest });
 
 // Validação por monitor: fila de quests aguardando e decisão (aprovar / recusar com motivo).

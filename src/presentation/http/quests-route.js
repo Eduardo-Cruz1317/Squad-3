@@ -103,6 +103,7 @@ export function createQuestsRoute({
   requireUser = defaultRequireUser,
   createQuest = defaultCreateQuest,
   listQuests = defaultListQuests,
+  listCompletedQuests = async (userId) => (await import('../../business/application/quests/quest.service.js')).listCompletedQuests(userId),
   completeQuest = defaultCompleteQuest,
   listActiveModels = defaultListActiveModels,
   listQuestCategories = defaultListQuestCategories,
@@ -130,6 +131,9 @@ export function createQuestsRoute({
       const userId = await requireUser(headers); // 401 antes de olhar o corpo ou a query
 
       if (method === 'GET') {
+        if (String(query?.rota ?? '') === 'concluidas') {
+          return json(200, { quests: await listCompletedQuests(userId) });
+        }
         const parsed = parseListQuery(query);
         if (parsed.errors) return validationResponse(parsed.errors);
         return json(200, { quests: await listQuests(userId, parsed.value) });
