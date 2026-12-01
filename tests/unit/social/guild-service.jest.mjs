@@ -24,7 +24,7 @@ describe('Serviço de Guildas (guild.service)', () => {
     const service = createGuildService({ repository, withTransaction });
 
     const result = await service.createGuild(
-      { name: '  Matemática   Discreta ', categoryId: 2 },
+      { name: '  Matemática   Discreta ', categoryId: 2, description: '  Grupo de estudos  ' },
       99
     );
 
@@ -32,7 +32,7 @@ describe('Serviço de Guildas (guild.service)', () => {
     expect(repository.findByName).toHaveBeenCalledWith('Matemática Discreta', 'tx-mock');
     expect(repository.createGuildWithAdmin).toHaveBeenCalledWith(
       'tx-mock',
-      { name: 'Matemática Discreta', categoryId: 2, adminRole: 'admin' },
+      { name: 'Matemática Discreta', categoryId: 2, description: 'Grupo de estudos', adminRole: 'admin' },
       99
     );
     expect(result.membership).toEqual({ userId: 99, role: 'admin' });
@@ -90,6 +90,110 @@ describe('Serviço de Guildas (guild.service)', () => {
 
     await expect(service.createGuild({ name: 'Nova Guilda', categoryId: 999 }, 7))
       .rejects.toThrow(ValidationError);
+  });
+});
+
+describe('Serviço de Guildas — getGuildDetails (Visualizar detalhes)', () => {
+  const activeGuild = {
+    id: 12,
+    name: 'Matemática',
+    description: 'Estudos avançados',
+    categoryId: 2,
+    categoryName: 'Exatas',
+    active: true,
+    closedAt: null,
+    createdAt: new Date('2026-11-30T12:00:00Z'),
+    memberCount: 2,
+  };
+  const posts = [{
+    id: 3,
+    authorId: 9,
+    content: 'Vamos revisar integrais',
+    createdAt: new Date('2026-11-30T13:00:00Z'),
+  }];
+  const buildService = ({ guild = activeGuild, membership = null } = {}) => {
+    const repository = {
+      findGuildDetails: jest.fn().mockResolvedValue(guild),
+      lockActiveMembershipForRead: jest.fn().mockResolvedValue(membership),
+      listGuildPublications: jest.fn().mockResolvedValue(posts),
+    };
+    const userDirectory = {
+      getPublicProfiles: jest.fn().mockResolvedValue(new Map([[9, { id: 9, name: 'Carlos Lima' }]])),
+    };
+    const withTransaction = jest.fn(async (work) => work('tx-mock'));
+    return {
+      repository,
+      userDirectory,
+      withTransaction,
+      service: createGuildService({ repository, userDirectory, withTransaction }),
+    };
+  };
+
+  test('visitante recebe detalhes públicos sem consultar vínculo ou publicações', async () => {
+    const { service, repository, withTransaction } = buildService();
+    const result = await service.getGuildDetails('12');
+
+    expect(result).toMatchObject({
+      id: 12,
+      name: 'Matemática',
+      description: 'Estudos avançados',
+      memberCount: 2,
+      isMember: false,
+      canEdit: false,
+      publications: [],
+    });
+    expect(withTransaction).not.toHaveBeenCalled();
+    expect(repository.lockActiveMembershipForRead).not.toHaveBeenCalled();
+    expect(repository.listGuildPublications).not.toHaveBeenCalled();
+  });
+
+  test('membro ativo recebe publicações e perfil público do autor na mesma transação', async () => {
+    const membership = { role: 'member', status: 'ATIVO' };
+    const { service, repository, userDirectory } = buildService({ membership });
+    const result = await service.getGuildDetails(12, 9);
+
+    expect(result).toMatchObject({
+      isMember: true,
+      canEdit: false,
+      publications: [{
+        id: 3,
+        content: 'Vamos revisar integrais',
+        author: { id: 9, name: 'Carlos Lima' },
+      }],
+    });
+    expect(repository.findGuildDetails).toHaveBeenCalledWith(12, 'tx-mock');
+    expect(repository.lockActiveMembershipForRead).toHaveBeenCalledWith(12, 9, 'tx-mock');
+    expect(repository.listGuildPublications).toHaveBeenCalledWith(12, 'tx-mock');
+    expect(userDirectory.getPublicProfiles).toHaveBeenCalledWith([9]);
+  });
+
+  test('administrador ativo recebe canEdit; vínculo inativo nunca consulta as publicações', async () => {
+    const admin = buildService({ membership: { role: 'admin', status: 'ATIVO' } });
+    await expect(admin.service.getGuildDetails(12, 9)).resolves.toMatchObject({
+      isMember: true,
+      canEdit: true,
+    });
+
+    const inactive = buildService({ membership: null });
+    await expect(inactive.service.getGuildDetails(12, 9)).resolves.toMatchObject({
+      isMember: false,
+      canEdit: false,
+      publications: [],
+    });
+    expect(inactive.repository.listGuildPublications).not.toHaveBeenCalled();
+  });
+
+  test('guilda encerrada/inativa retorna 404 e ids ou userId inválidos são rejeitados', async () => {
+    const closed = buildService({ guild: { ...activeGuild, closedAt: new Date() } });
+    await expect(closed.service.getGuildDetails(12)).rejects.toThrow(GuildNotFoundError);
+
+    const inactive = buildService({ guild: { ...activeGuild, active: false } });
+    await expect(inactive.service.getGuildDetails(12)).rejects.toThrow(GuildNotFoundError);
+
+    const { service, repository } = buildService();
+    await expect(service.getGuildDetails('abc')).rejects.toThrow(ValidationError);
+    await expect(service.getGuildDetails(12, 'abc')).rejects.toThrow(UnauthenticatedError);
+    expect(repository.findGuildDetails).not.toHaveBeenCalled();
   });
 });
 

@@ -9,11 +9,17 @@ const sqlOf = (db, call = 0) => db.unsafe.mock.calls[call][0];
 const paramsOf = (db, call = 0) => db.unsafe.mock.calls[call][1];
 
 describe('findGuildById / lockGuildForUpdate', () => {
-  const ROW = { id: '5', name: 'Física', active: true, max_members: 20 };
+  const ROW = { id: '5', name: 'Física', active: true, closed_at: null, max_members: 20 };
 
   test('findGuildById converte a linha e usa parâmetro', async () => {
     const db = fakeDb([ROW]);
-    expect(await repo.findGuildById(5, db)).toEqual({ id: 5, name: 'Física', active: true, maxMembers: 20 });
+    expect(await repo.findGuildById(5, db)).toEqual({
+      id: 5,
+      name: 'Física',
+      active: true,
+      closedAt: null,
+      maxMembers: 20,
+    });
     expect(sqlOf(db)).toContain('WHERE id = $1');
     expect(sqlOf(db)).not.toContain('FOR UPDATE');
     expect(paramsOf(db)).toEqual([5]);
@@ -27,9 +33,102 @@ describe('findGuildById / lockGuildForUpdate', () => {
   test('lockGuildForUpdate usa SELECT ... FOR UPDATE no tx recebido', async () => {
     const tx = fakeDb([ROW]);
     expect(await repo.lockGuildForUpdate(5, tx)).toMatchObject({ id: 5, maxMembers: 20 });
-    expect(sqlOf(tx)).toMatch(/SELECT id, name, active, max_members\s+FROM guilds WHERE id = \$1 FOR UPDATE/);
+    expect(sqlOf(tx)).toMatch(/SELECT id, name, active, closed_at, max_members\s+FROM guilds WHERE id = \$1 FOR UPDATE/);
     expect(paramsOf(tx)).toEqual([5]);
   });
+});
+
+describe('Guild details repository reads', () => {
+  test('findGuildDetails returns public fields and counts only active memberships', async () => {
+    const db = fakeDb([{
+      id: '5',
+      name: 'Física',
+      description: 'Estudos de física',
+      category_id: '2',
+      category_name: 'Ciências',
+      active: true,
+      closed_at: null,
+      created_at: new Date(0),
+      member_count: 2,
+    }]);
+
+    expect(await repo.findGuildDetails(5, db)).toEqual({
+      id: 5,
+      name: 'Física',
+      description: 'Estudos de física',
+      categoryId: 2,
+      categoryName: 'Ciências',
+      active: true,
+      closedAt: null,
+      createdAt: new Date(0),
+      memberCount: 2,
+    });
+    expect(sqlOf(db)).toContain("m.status = 'ATIVO'");
+    expect(paramsOf(db)).toEqual([5]);
+  });
+
+  test('listGuildPublications returns ordered post fields without joining users', async () => {
+    const db = fakeDb([{
+      id: '8',
+      author_id: '12',
+      content: 'Revisão para a prova',
+      created_at: new Date(0),
+    }]);
+
+    expect(await repo.listGuildPublications(5, db)).toEqual([{
+      id: 8,
+      authorId: 12,
+      content: 'Revisão para a prova',
+      createdAt: new Date(0),
+    }]);
+    expect(sqlOf(db)).toContain('WHERE guild_id = $1');
+    expect(sqlOf(db)).not.toContain('JOIN users');
+    expect(paramsOf(db)).toEqual([5]);
+  });
+
+  test('lockActiveMembershipForRead uses the transaction and locks only active membership', async () => {
+    const tx = fakeDb([{
+      guild_id: '5',
+      user_id: '12',
+      role: 'member',
+      status: 'ATIVO',
+      joined_at: new Date(0),
+    }]);
+
+    expect(await repo.lockActiveMembershipForRead(5, 12, tx)).toMatchObject({
+      guildId: 5,
+      userId: 12,
+      role: 'member',
+      status: 'ATIVO',
+    });
+    expect(sqlOf(tx)).toContain("status = 'ATIVO'");
+    expect(sqlOf(tx)).toContain('FOR SHARE');
+    expect(paramsOf(tx)).toEqual([5, 12]);
+  });
+});
+
+test('createGuildWithAdmin persists the optional description on the same transaction', async () => {
+  const tx = {
+    unsafe: jest.fn()
+      .mockResolvedValueOnce([{
+        id: '5',
+        name: 'Física',
+        category_id: '2',
+        description: 'Estudos de física',
+        created_at: new Date(0),
+      }])
+      .mockResolvedValueOnce([]),
+  };
+
+  await expect(repo.createGuildWithAdmin(tx, {
+    name: 'Física',
+    categoryId: 2,
+    description: 'Estudos de física',
+    adminRole: 'admin',
+  }, 7)).resolves.toMatchObject({ description: 'Estudos de física' });
+  expect(sqlOf(tx)).toContain('INSERT INTO guilds (name, category_id, description)');
+  expect(paramsOf(tx)).toEqual(['Física', 2, 'Estudos de física']);
+  expect(sqlOf(tx, 1)).toContain('INSERT INTO guild_memberships');
 });
 
 describe('findMembership / countActiveMembers / listOtherMembers', () => {
