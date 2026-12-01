@@ -28,7 +28,12 @@ export default function Page() {
     <>
       <PageHeader title="Ranking" />
       <p className={styles.intro}>Classificação de todos os usuários pelo total de XP acumulado.</p>
-      {status === 'loading' && <p className={styles.message} role="status">Carregando classificação…</p>}
+      {status === 'loading' && (
+        <div className={styles.loading} role="status" aria-label="Carregando classificação">
+          <span className={styles.spinner} aria-hidden="true" />
+          <span>Carregando classificação…</span>
+        </div>
+      )}
       {status === 'error' && (
         <EmptyState role="alert" title="Não foi possível carregar o ranking" description="Verifique sua conexão e tente novamente mais tarde." />
       )}
