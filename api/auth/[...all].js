@@ -1,5 +1,11 @@
 const { createHash, randomBytes } = require('node:crypto');
 const getDatabase = require('../_lib/db');
+const createAuthHandler = require('../_lib/auth-handler');
+
+const legacyAuthHandlers = {
+  '/api/auth/login': createAuthHandler('login'),
+  '/api/auth/register': createAuthHandler('register'),
+};
 
 let authModulePromise;
 
@@ -60,6 +66,10 @@ async function exchangeSession(req, res, authModule) {
 
 module.exports = async function handler(req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
+
+  if (req.method === 'POST' && legacyAuthHandlers[pathname]) {
+    return legacyAuthHandlers[pathname](req, res);
+  }
 
   if (req.method === 'POST' && pathname.endsWith('/exchange')) {
     try {

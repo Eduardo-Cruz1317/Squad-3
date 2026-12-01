@@ -156,11 +156,7 @@ const contentTypes = {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  if (
-    (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/'))
-    && url.pathname !== '/api/auth/login'
-    && url.pathname !== '/api/auth/register'
-  ) {
+  if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) {
     try {
       await betterAuthHttp(req, res);
     } catch (error) {
