@@ -4,14 +4,25 @@ import { useState } from 'react';
 import Avatar from '@/components/Avatar/Avatar';
 import Button from '@/components/Button/Button';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { POST_MAX_LENGTH } from '@/services/feed';
 import styles from './PostComposer.module.css';
 
-const MAX_LENGTH = 500;
+const MAX_LENGTH = POST_MAX_LENGTH;
+// O contador só aparece perto do limite, para não poluir o campo.
+const COUNTER_FROM = MAX_LENGTH - 50;
+
+/** Mensagem da API quando ela explica o problema (400 texto inválido, 403 guilda sem vínculo). */
+function publishErrorMessage(error) {
+  if (error?.status === 400 || error?.status === 403) {
+    return error.fields?.content ?? error.message ?? 'Não foi possível publicar. Tente novamente.';
+  }
+  return 'Não foi possível publicar. Tente novamente.';
+}
 
 /**
- * "Compor publicação" (4:60 desktop / 5:96 mobile). Publicar adiciona o post no
- * topo do feed (mock, só em memória). No mobile o frame não mostra o botão: ele
- * aparece quando há texto digitado.
+ * "Compor publicação" (4:60 desktop / 5:96 mobile). Publicar grava o post pela API
+ * (POST /api/v1/feed/posts) e o coloca no topo do feed. No mobile o frame não mostra
+ * o botão: ele aparece quando há texto digitado.
  */
 export default function PostComposer({ user, onPublish }) {
   const [text, setText] = useState('');
@@ -32,8 +43,8 @@ export default function PostComposer({ user, onPublish }) {
     try {
       await onPublish(trimmed);
       setText('');
-    } catch {
-      setError('Não foi possível publicar. Tente novamente.');
+    } catch (publishError) {
+      setError(publishErrorMessage(publishError));
     } finally {
       setSubmitting(false);
     }
@@ -54,8 +65,14 @@ export default function PostComposer({ user, onPublish }) {
         onChange={(event) => setText(event.target.value)}
         disabled={submitting}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? 'nova-publicacao-erro' : undefined}
+        aria-describedby={[error && 'nova-publicacao-erro', text.length >= COUNTER_FROM && 'nova-publicacao-contador']
+          .filter(Boolean).join(' ') || undefined}
       />
+      {text.length >= COUNTER_FROM && (
+        <p id="nova-publicacao-contador" className={styles.counter}>
+          {text.length}/{MAX_LENGTH} caracteres
+        </p>
+      )}
       <Button type="submit" className={styles.publish} loading={submitting}>
         Publicar
       </Button>

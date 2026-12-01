@@ -1,6 +1,6 @@
 import { apiGet } from './http';
 
-const initialsFromName = (name = '') => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase('pt-BR')).join('');
+export const initialsFromName = (name = '') => name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase('pt-BR')).join('');
 
 export async function getCurrentUser() {
   const user = await apiGet('/api/v1/users/me');

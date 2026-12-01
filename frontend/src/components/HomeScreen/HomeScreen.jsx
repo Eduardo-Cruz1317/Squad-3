@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ActivityFeed from '@/components/ActivityFeed/ActivityFeed';
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
@@ -12,13 +12,45 @@ import Skeleton from '@/components/Skeleton/Skeleton';
 import XpProgress from '@/components/XpProgress/XpProgress';
 import { AlertCircleIcon, RefreshIcon } from '@/components/icons';
 import { useSession } from '@/components/session/SessionProvider';
-import { listActivities, publishPost } from '@/services/feed';
+import { useMediaQuery } from '@/lib/useMediaQuery';
+import { usePullToRefresh } from '@/lib/usePullToRefresh';
+import { getFeed, mergeNewItems, publishPost } from '@/services/feed';
 import { listMyGuilds } from '@/services/guilds';
 import { listQuests } from '@/services/quests';
 import { getProgress } from '@/services/user';
 import styles from './HomeScreen.module.css';
 
 const replaceById = (list, updated) => list.map((item) => (item.id === updated.id ? updated : item));
+
+const INITIAL_FEED = { status: 'loading', items: [], recommendations: null, serverTime: null };
+
+function newPostsNotice(count) {
+  if (count === 0) return 'Nenhuma publicação nova.';
+  return count === 1 ? '1 nova publicação.' : `${count} novas publicações.`;
+}
+
+function FeedSkeleton() {
+  return (
+    <div className={styles.skeletonCard} aria-hidden="true">
+      <Skeleton width={200} height={22} />
+      <Skeleton height={120} />
+    </div>
+  );
+}
+
+/** Indicador do gesto de puxar para atualizar (só aparece durante o gesto ou a atualização). */
+function PullIndicator({ pull, ready, refreshing }) {
+  if (!refreshing && pull === 0) return null;
+  let label = 'Puxe para atualizar';
+  if (refreshing) label = 'Atualizando...';
+  else if (ready) label = 'Solte para atualizar';
+  return (
+    <div className={styles.pull} style={refreshing ? undefined : { height: pull }} aria-hidden="true">
+      <RefreshIcon className={refreshing ? styles.pullSpin : undefined} />
+      <span>{label}</span>
+    </div>
+  );
+}
 
 function HomeSkeleton() {
   return (
@@ -64,31 +96,80 @@ export default function HomeScreen() {
   const { user } = useSession();
   const [status, setStatus] = useState('loading');
   const [data, setData] = useState(null);
+  const [feed, setFeed] = useState(INITIAL_FEED);
+  const [refreshing, setRefreshing] = useState(false);
+  const [feedNotice, setFeedNotice] = useState('');
+  const feedRef = useRef(feed);
+  const refreshingRef = useRef(false);
+  const isTouch = useMediaQuery('(pointer: coarse)', false);
+
+  useEffect(() => {
+    feedRef.current = feed;
+  }, [feed]);
+
+  // O feed carrega à parte: se ele falhar, o resto do Início continua utilizável.
+  const loadFeed = useCallback(async () => {
+    setFeed((current) => ({ ...current, status: 'loading' }));
+    setFeedNotice('');
+    try {
+      const result = await getFeed();
+      setFeed({ status: 'ready', ...result });
+    } catch {
+      setFeed((current) => ({ ...current, status: 'error' }));
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setStatus('loading');
+    loadFeed();
     try {
-      const [progress, quests, activities, guilds] = await Promise.all([
+      const [progress, quests, guilds] = await Promise.all([
         getProgress(),
         listQuests(),
-        listActivities(),
         listMyGuilds(),
       ]);
-      setData({ progress, quests, activities, guilds });
+      setData({ progress, quests, guilds });
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  }, []);
+  }, [loadFeed]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  /** Busca só as publicações feitas desde a última atualização e as coloca no topo. */
+  const refreshFeed = useCallback(async () => {
+    if (refreshingRef.current || feedRef.current.status !== 'ready') return;
+    refreshingRef.current = true;
+    setRefreshing(true);
+    setFeedNotice('');
+    try {
+      const since = feedRef.current.serverTime;
+      const result = await getFeed(since ? { since } : {});
+      // O updater do setState pode rodar depois; a contagem para o aviso usa o estado atual.
+      const { added } = mergeNewItems(feedRef.current.items, result.items);
+      setFeed((current) => ({
+        ...current,
+        items: mergeNewItems(current.items, result.items).items,
+        serverTime: result.serverTime ?? current.serverTime,
+        recommendations: result.recommendations ?? current.recommendations,
+      }));
+      setFeedNotice(newPostsNotice(added));
+    } catch {
+      setFeedNotice('Não foi possível atualizar as atividades. Tente novamente.');
+    } finally {
+      refreshingRef.current = false;
+      setRefreshing(false);
+    }
+  }, []);
+
+  const pullState = usePullToRefresh(refreshFeed, { enabled: isTouch && feed.status === 'ready' });
+
   async function handlePublish(text) {
-    const author = { name: user?.name ?? 'Você', initials: user?.initials ?? '', tone: 'primary' };
-    const post = await publishPost({ text, author });
-    setData((current) => ({ ...current, activities: [post, ...current.activities] }));
+    const post = await publishPost({ text });
+    setFeed((current) => ({ ...current, items: mergeNewItems(current.items, [post]).items }));
   }
 
   const updateQuest = (quest, result) => setData((current) => ({
@@ -100,7 +181,7 @@ export default function HomeScreen() {
       : {}),
   }));
   const updateActivity = (item) =>
-    setData((current) => ({ ...current, activities: replaceById(current.activities, item) }));
+    setFeed((current) => ({ ...current, items: replaceById(current.items, item) }));
 
   return (
     <>
@@ -139,8 +220,36 @@ export default function HomeScreen() {
           <div className={styles.composer}>
             <PostComposer user={user} onPublish={handlePublish} />
           </div>
-          <div className={styles.feed}>
-            <ActivityFeed items={data.activities} onItemChange={updateActivity} />
+          <div className={styles.feed} aria-busy={feed.status === 'loading' || refreshing}>
+            <PullIndicator pull={pullState.pull} ready={pullState.ready} refreshing={refreshing} />
+            {feed.status === 'loading' && (
+              <>
+                <p className="visually-hidden" role="status">Carregando atividades...</p>
+                <FeedSkeleton />
+              </>
+            )}
+            {feed.status === 'error' && (
+              <EmptyState
+                role="alert"
+                titleAs="h2"
+                icon={<AlertCircleIcon />}
+                title="Não foi possível carregar as atividades"
+                description="Verifique sua conexão e tente novamente."
+                actions={(
+                  <Button icon={<RefreshIcon />} onClick={loadFeed}>Tentar novamente</Button>
+                )}
+              />
+            )}
+            {feed.status === 'ready' && (
+              <ActivityFeed
+                items={feed.items}
+                recommendations={feed.recommendations}
+                onItemChange={updateActivity}
+                onRefresh={refreshFeed}
+                refreshing={refreshing}
+                notice={feedNotice}
+              />
+            )}
           </div>
         </div>
       )}
