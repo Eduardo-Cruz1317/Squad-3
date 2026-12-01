@@ -1,21 +1,60 @@
-import { exploreGuilds, myGuilds } from '@/mocks/guilds';
 import { apiGet, apiPost } from './http';
-import { mockList, mockResponse } from './mock-utils';
+import { initialsFromName } from './user';
 
-// TODO(api): trocar por GET /api/v1/guilds?member=me (ordenado por atividade recente)
-export async function listMyGuilds() {
-  const guilds = await mockList(myGuilds);
-  return guilds.sort((a, b) => new Date(b.lastActivityAt) - new Date(a.lastActivityAt));
+/** Tamanho da página de Explorar (o backend aceita no máximo 20). */
+export const GUILDS_PAGE_SIZE = 20;
+
+/** Quantas guildas "Suas guildas" mostra no Início (como no Figma). */
+export const MY_GUILDS_LIMIT = 3;
+
+// Cores dos avatares no card azul, na ordem do Figma.
+const MEMBER_TONES = ['white', 'success', 'gold'];
+
+/**
+ * GET /api/v1/guilds?member=me (API real): guildas de que o usuário participa (inclusive
+ * as que criou), da entrada mais recente para a mais antiga, no formato do card do Início.
+ * TODO(api): preencher `unread` quando existir o chat da guilda.
+ */
+export async function listMyGuilds({ limit = MY_GUILDS_LIMIT } = {}) {
+  const params = new URLSearchParams({ member: 'me', limit: String(limit) });
+  const data = await apiGet(`/api/v1/guilds?${params}`);
+  return data.guilds.map((guild) => ({
+    id: guild.id,
+    name: guild.name,
+    memberCount: guild.memberCount ?? 1,
+    members: (guild.members ?? []).map((member, index) => ({
+      initials: initialsFromName(member.name),
+      tone: MEMBER_TONES[index % MEMBER_TONES.length],
+    })),
+    unread: 0,
+  }));
 }
 
-// TODO(api): trocar por GET /api/v1/guilds (ainda não existe no backend)
-export function listGuilds() {
-  return mockList(exploreGuilds);
+/**
+ * Converte a guilda da API para o formato dos cards. `categoryName` vem da listagem;
+ * na criação (POST) a tela informa o nome da categoria escolhida.
+ */
+export function toGuildCard(guild) {
+  return {
+    id: guild.id,
+    name: guild.name,
+    category: guild.categoryName ?? '',
+    memberCount: guild.memberCount ?? 1,
+    createdAt: guild.createdAt,
+  };
 }
 
-// TODO(api): trocar por POST /api/v1/guilds/:id/members
-export function joinGuild(id) {
-  return mockResponse({ id, isMember: true }, 400);
+/**
+ * GET /api/v1/guilds (API real): guildas ativas e públicas, mais recentes primeiro.
+ * `search` filtra pelo nome no servidor. Retorna `{ guilds, hasMore }`.
+ */
+export async function listGuilds({ search = '', offset = 0, limit = GUILDS_PAGE_SIZE } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const term = search.trim();
+  if (term) params.set('search', term);
+
+  const data = await apiGet(`/api/v1/guilds?${params}`);
+  return { guilds: data.guilds.map(toGuildCard), hasMore: data.hasMore };
 }
 
 /** GET /api/v1/guild-categories (API real) → [{ id, name }] */

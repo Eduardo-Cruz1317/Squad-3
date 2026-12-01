@@ -29,10 +29,11 @@
 | Squad 2 | **Quest** | Entidade | Tarefa, XP e Gold planejados e prazo |
 | Squad 2 | **ConclusãoQuest** | Entidade | Conclusão única/idempotente |
 | Squad 2 | **ProgressoUsuário** | Entidade | XP acumulado e nível |
-| Squad 3 | **Guilda** | Entidade | Grupo de estudo |
+| Squad 3 | **Guilda** | Entidade | Grupo de estudo, descrição e encerramento lógico |
 | Squad 3 | **VínculoGuilda** | Entidade | Membro, papel e data |
 | Squad 3 | **ConviteGuilda** | Entidade | Convite de entrada |
-| Squad 3 | **Publicação** | Entidade | Publicação no feed |
+| Squad 3 | **Publicação** | Entidade | Publicação no feed: autor obrigatório, guilda opcional |
+| Squad 3 | **SeguimentoUsuário** | Entidade | Usuário que segue outro usuário (origem do feed) |
 | Squad 3 | **Comentário** | Entidade | Comentário |
 | Squad 3 | **Reação** | Entidade | Reação de um usuário |
 | Squad 4 | **Carteira** | Entidade | Saldo Gold não negativo |
@@ -58,7 +59,10 @@
 | Quest — ConclusãoQuest | 1 ↔ 0..* | Garantir unicidade de `(questId, usuarioId)` ou política equivalente acordada. |
 | Usuário — ProgressoUsuário | 1 ↔ 0..1 | Progressão atualizada na transação da conclusão. |
 | Guilda/Usuário — VínculoGuilda | cada 1 ↔ 0..* | Associação N:N; papel, status, data de ingresso. |
-| Guilda — Publicação — Comentário/Reação | 1 ↔ 0..* em cada trecho | Feed organizado por guilda. |
+| Usuário — Publicação | 1 ↔ 0..* | Todo post tem um autor (`publications.author_id`). |
+| Guilda — Publicação | 0..1 ↔ 0..* | Post pode ser feito em uma guilda (`guild_id` opcional); somente membros ativos leem/publicam posts da guilda. |
+| Publicação — Comentário/Reação | 1 ↔ 0..* em cada trecho | Interações sobre a publicação. |
+| Usuário (seguidor) — SeguimentoUsuário — Usuário (seguido) | 1 ↔ 0..* em cada ponta | Auto-associação N:N (`user_follows`); PK `(follower_id, followed_id)` e ninguém segue a si mesmo. O feed reúne posts próprios, de quem o usuário segue e das guildas de que participa. |
 | Usuário — Carteira | 1 ↔ 0..1 | Uma carteira lógica por usuário. |
 | Carteira — LançamentoGold | 1 ↔ 0..* | Registro de crédito/débito; não recalcular pontos pela apresentação. |
 | Usuário/Recompensa — Resgate | cada 1 ↔ 0..* | Unicidade de `(usuarioId, chaveIdempotencia)`; limites e concorrência. |
@@ -92,6 +96,7 @@
 - O README sustenta qualidade e organização MVC + Service + Repository; o ROADMAP sustenta entidades de quests, guildas, recompensas, rankings e funções dos Squads. Quando conflitam sobre stack/topologia, prevalece o relatório principal.
 - `Turma`, `Sessão` persistida, `ConviteGuilda`, `Reação` e `RegistroAtividade` são **detalhamentos de modelagem**, a validar antes de gerar migrations; campos, enums e nomes exatos não foram definidos pelos textos originais.
 - `PosiçãoRanking` e `ResumoProgresso` são **objetos de leitura calculados**, sem operações de escrita e sem necessidade de tabelas próprias.
+- A leitura de detalhes usa `guilds.description`, `guilds.closed_at` e `publications.guild_id`; a tabela `publications` é criada pelo feed e não deve ser duplicada. Vínculos `INATIVO` não autorizam leitura nem publicação na guilda.
 - Efeitos/benefícios referenciados no relatório: **Prorrogação de prazo (24 h)**; **XP dobrado (24 h)**; **Proteção de sequência (itens)**; **Recuperar sequência (imediato)**. O catálogo beta é fixo e configurado por migration/seed controlada.
 - A cardinalidade exata entre Turma e Usuário e a política de repetição de quests dependem de decisão de negócio, sem invenção de regras institucionais.
 

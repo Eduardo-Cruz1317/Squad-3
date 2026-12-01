@@ -8,7 +8,11 @@
 // quem valida é a Camada 2 e o erro volta como VALIDATION_ERROR.
 import {
   createGuild as defaultCreateGuild,
+  deleteGuild as defaultDeleteGuild,
+  getGuildDetails as defaultGetGuildDetails,
+  listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
+  listMyGuilds as defaultListMyGuilds,
 } from '../../business/application/social/guild.service.js';
 import { requireUser as defaultRequireUser } from '../../security/require-user.js';
 
@@ -16,6 +20,8 @@ import { requireUser as defaultRequireUser } from '../../security/require-user.j
 const STATUS_BY_CODE = Object.freeze({
   VALIDATION_ERROR: 400,
   UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  GUILD_NOT_FOUND: 404,
   GUILD_NAME_ALREADY_USED: 409,
 });
 
@@ -46,6 +52,10 @@ export function createGuildsRoute({
   requireUser = defaultRequireUser,
   createGuild = defaultCreateGuild,
   listGuildCategories = defaultListGuildCategories,
+  listAvailableGuilds = defaultListAvailableGuilds,
+  listMyGuilds = defaultListMyGuilds,
+  deleteGuild = defaultDeleteGuild,
+  getGuildDetails = defaultGetGuildDetails,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -79,5 +89,55 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories };
+  /**
+   * GET /api/v1/guilds -> 200 | 400 | 401 | 500 (Issue "Visualizar guildas disponíveis")
+   * `query` aceita `search`, `limit` e `offset`, todos opcionais.
+   * Com `member` presente (`?member=me`) lista as guildas do usuário ("Suas guildas" do
+   * Início) — fica na mesma rota para não criar outra função da Vercel (limite de 12).
+   */
+  async function list({ method, headers, query } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const userId = await requireUser(headers);
+      const params = query ?? {};
+      const result = params.member !== undefined
+        ? await listMyGuilds(params, userId)
+        : await listAvailableGuilds(params, userId);
+      return json(200, result);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  /** GET /api/v1/guilds/{id} -> 200 | 400 | 401 | 404 | 500 */
+  async function details({ method, headers, params } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const authorization = headers?.authorization ?? headers?.Authorization;
+      const userId = authorization === undefined || authorization === null
+        ? null
+        : await requireUser(headers);
+      const result = await getGuildDetails(params?.id, userId);
+      return json(200, result, { 'Cache-Control': 'no-store' });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  /**
+   * DELETE /api/v1/guilds/{id} -> 204 | 400 | 401 | 403 | 404 | 500 (Issue "Apagar guilda")
+   * O id vem de `params.id`; formato do id e papel de admin são validados pela Camada 2.
+   */
+  async function remove({ method, headers, params } = {}) {
+    if (method !== 'DELETE') return methodNotAllowed('DELETE');
+    try {
+      const userId = await requireUser(headers);
+      await deleteGuild(params?.id, userId);
+      return { status: 204 }; // sem corpo
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  return { create, categories, list, details, remove };
 }

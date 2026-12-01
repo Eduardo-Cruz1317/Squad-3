@@ -24,6 +24,13 @@ export class UnauthenticatedError extends AppError {
   }
 }
 
+/** Usuário autenticado, mas sem permissão para a ação (ex.: publicar em guilda sem vínculo). */
+export class ForbiddenError extends AppError {
+  constructor(message = 'Você não tem permissão para esta ação.', code = 'FORBIDDEN') {
+    super(code, message);
+  }
+}
+
 /** Conflito de negócio (ex.: nome já em uso). */
 export class ConflictError extends AppError {
   constructor(code, message) {
