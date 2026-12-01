@@ -25,10 +25,8 @@ const MESSAGES = {
 /**
  * Modal "Criar guilda" (58:1150; estados 267:2, 271:20, 271:173; mobile 272:2).
  * Integra com a API real: GET /api/v1/guild-categories e POST /api/v1/guilds.
- * Ao criar, chama `onCreated(guilda)` — com `categoryName` preenchido — e quem
- * abriu o modal decide o que fazer (Explorar insere a guilda no topo da lista).
  */
-export default function CreateGuildModal({ open, onClose, onCreated }) {
+export default function CreateGuildModal({ open, onClose }) {
   const router = useRouter();
   const nameRef = useRef(null);
   const categoryRef = useRef(null);
@@ -102,11 +100,11 @@ export default function CreateGuildModal({ open, onClose, onCreated }) {
       // A descrição fica só na interface: o backend ainda não aceita o campo.
       const guild = await createGuild({ name: normalizeGuildName(name), categoryId });
       const category = categories.find((option) => String(option.id) === String(categoryId));
-      const created = { ...guild, categoryName: category?.name };
-      // A página de detalhe ainda não tem endpoint próprio: lê a última guilda criada daqui.
-      window.sessionStorage.setItem(CREATED_GUILD_KEY, JSON.stringify(created));
-      setSubmitting(false);
-      onCreated(created);
+      window.sessionStorage.setItem(
+        CREATED_GUILD_KEY,
+        JSON.stringify({ ...guild, categoryName: category?.name }),
+      );
+      router.push(`/guilds/${encodeURIComponent(guild.id)}`);
     } catch (error) {
       setSubmitting(false);
       if (error.status === 401) {

@@ -14,23 +14,23 @@ function unreadLabel(count) {
   return `${count} ${count === 1 ? 'nova' : 'novas'}`;
 }
 
-// Diferente do Figma (só o primeiro card azul): todos os cards usam o destaque azul.
-function MyGuildCard({ guild }) {
+function MyGuildCard({ guild, highlight }) {
+  const ring = highlight ? 'primary' : 'white';
   return (
     <FolderCard
       href={`/guilds/${encodeURIComponent(guild.id)}`}
-      highlight
-      className={`${styles.card} ${styles.cardHighlight}`}
+      highlight={highlight}
+      className={`${styles.card} ${highlight ? styles.cardHighlight : ''}`}
     >
       <h3 className={styles.name}>{guild.name}</h3>
       <div className={styles.members}>
         <span className={styles.avatars} aria-hidden="true">
-          {guild.members.map((member, index) => (
+          {guild.members.map((member) => (
             <Avatar
-              key={`${member.initials}-${index}`}
+              key={member.initials}
               initials={member.initials}
-              tone={member.tone}
-              ring="primary"
+              tone={member.tone === 'white' && !highlight ? 'primary' : member.tone}
+              ring={ring}
               size="sm"
               className={styles.avatar}
             />
@@ -58,7 +58,7 @@ function MyGuildCard({ guild }) {
  * "Suas guildas". Desktop (≥1200px): coluna lateral com lista vertical e os botões
  * "Explorar guildas" e "Criar guilda". Abaixo disso: carrossel horizontal com snap,
  * com o próximo card "espiando" na borda; no mobile os botões não aparecem (frame 5:2).
- * Mostra as guildas mais recentes do usuário (inclusive as que ele criou), todas em azul.
+ * O primeiro card (atividade mais recente) aparece destacado.
  */
 export default function GuildSidebar({ guilds }) {
   return (
@@ -77,9 +77,9 @@ export default function GuildSidebar({ guilds }) {
         </div>
       ) : (
         <ul className={styles.list} role="list">
-          {guilds.map((guild) => (
+          {guilds.map((guild, index) => (
             <li key={guild.id} className={styles.item}>
-              <MyGuildCard guild={guild} />
+              <MyGuildCard guild={guild} highlight={index === 0} />
             </li>
           ))}
         </ul>

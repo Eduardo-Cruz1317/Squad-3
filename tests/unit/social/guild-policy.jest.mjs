@@ -38,7 +38,7 @@ describe('Domínio de Guildas (guild-policy)', () => {
   test('validateGuildInput normaliza dados válidos e retorna erros estruturados quando inválidos', () => {
     const valid = validateGuildInput({ name: '  Clube   de   Algoritmos ', categoryId: '3' });
     expect(valid).toEqual({
-      value: { name: 'Clube de Algoritmos', categoryId: 3, description: '' },
+      value: { name: 'Clube de Algoritmos', categoryId: 3 },
       errors: null,
     });
 
@@ -48,11 +48,5 @@ describe('Domínio de Guildas (guild-policy)', () => {
       name: GUILD_MESSAGES.NAME_LENGTH,
       categoryId: GUILD_MESSAGES.CATEGORY_REQUIRED,
     });
-
-    expect(validateGuildInput({
-      name: 'Clube válido',
-      categoryId: 3,
-      description: 'x'.repeat(201),
-    }).errors.description).toBe(GUILD_MESSAGES.DESCRIPTION_INVALID);
   });
 });
