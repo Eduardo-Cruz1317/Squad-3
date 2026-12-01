@@ -50,6 +50,13 @@ function parseQuery(req) {
 }
 
 function send(res, { status, headers = {}, body }) {
+  if (status === 204) {
+    // 204 No Content: sem corpo, sem Content-Type/Content-Length.
+    res.statusCode = 204;
+    res.setHeader('Cache-Control', 'no-store');
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+    return res.end();
+  }
   const payload = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -77,6 +84,10 @@ exports.guilds = (req, res) => {
   const feedRoute = feedHttp.feedRouteOf(req);
   if (feedRoute === 'feed') return feedHttp.feed(req, res);
   if (feedRoute === 'feed-posts') return feedHttp.posts(req, res);
+  // DELETE /api/v1/guilds/{id} chega aqui pelo rewrite da vercel.json (?rota=guild&id=...).
+  if ((req.query?.rota ?? new URL(req.url || '/', 'http://localhost').searchParams.get('rota')) === 'guild') {
+    return exports.guildById(req, res);
+  }
   return run(res, async (route) => {
     if (req.method === 'GET') {
       return route.list({ method: req.method, headers: req.headers, query: parseQuery(req) });
@@ -91,3 +102,14 @@ exports.guilds = (req, res) => {
 /** GET /api/v1/guild-categories */
 exports.categories = (req, res) =>
   run(res, (route) => route.categories({ method: req.method, headers: req.headers }));
+
+/**
+ * DELETE /api/v1/guilds/{id} (Issue "Apagar guilda").
+ * O id vem do 3º argumento (servidor local) ou de `id` na query (rewrite da Vercel).
+ */
+exports.guildById = (req, res, id) =>
+  run(res, (route) => {
+    const url = new URL(req.url || '/', 'http://localhost');
+    const guildId = id ?? req.query?.id ?? url.searchParams.get('id');
+    return route.remove({ method: req.method, headers: req.headers, params: { id: guildId } });
+  });

@@ -5,6 +5,8 @@ import {
   UnauthenticatedError,
   ValidationError,
 } from '../../../src/shared/errors.js';
+import { GuildNotFoundError } from '../../../src/business/application/social/guild-errors.js';
+import { ForbiddenError } from '../../../src/shared/errors.js';
 
 describe('Serviço de Guildas (guild.service)', () => {
   test('cria guilda com sucesso quando usuário, categoria e nome são válidos', async () => {
@@ -88,5 +90,93 @@ describe('Serviço de Guildas (guild.service)', () => {
 
     await expect(service.createGuild({ name: 'Nova Guilda', categoryId: 999 }, 7))
       .rejects.toThrow(ValidationError);
+  });
+});
+
+describe('Serviço de Guildas — deleteGuild (Apagar guilda)', () => {
+  const adminMembership = { guildId: 10, userId: 7, role: 'admin', status: 'ATIVO' };
+  const buildService = ({ guild, membership } = {}) => {
+    const repository = {
+      lockGuildForClosure: jest.fn().mockResolvedValue(guild === undefined ? { id: 10, name: 'Física', closedAt: null } : guild),
+      findMembership: jest.fn().mockResolvedValue(membership === undefined ? adminMembership : membership),
+      closeGuild: jest.fn().mockResolvedValue(undefined),
+      deleteMembershipsByGuild: jest.fn().mockResolvedValue(undefined),
+    };
+    const withTransaction = jest.fn(async (callback) => callback('tx-mock'));
+    return { repository, withTransaction, service: createGuildService({ repository, withTransaction }) };
+  };
+  const expectNothingChanged = (repository) => {
+    expect(repository.closeGuild).not.toHaveBeenCalled();
+    expect(repository.deleteMembershipsByGuild).not.toHaveBeenCalled();
+  };
+
+  test('administrador encerra a guilda e remove os vínculos usando o MESMO tx', async () => {
+    const { repository, withTransaction, service } = buildService();
+
+    await expect(service.deleteGuild(10, 7)).resolves.toBeUndefined();
+
+    expect(withTransaction).toHaveBeenCalledTimes(1);
+    expect(repository.lockGuildForClosure).toHaveBeenCalledWith(10, 'tx-mock');
+    expect(repository.findMembership).toHaveBeenCalledWith(10, 7, 'tx-mock');
+    expect(repository.closeGuild).toHaveBeenCalledWith(10, 'tx-mock');
+    expect(repository.deleteMembershipsByGuild).toHaveBeenCalledWith(10, 'tx-mock');
+  });
+
+  test('aceita ids numéricos em string (vindos da URL)', async () => {
+    const { repository, service } = buildService();
+    await service.deleteGuild('10', '7');
+    expect(repository.closeGuild).toHaveBeenCalledWith(10, 'tx-mock');
+  });
+
+  test.each([[null], [undefined], ['abc'], [0], [-1], [1.5]])(
+    'guildId inválido (%p) -> ValidationError, sem abrir transação',
+    async (badId) => {
+      const { withTransaction, service } = buildService();
+      await expect(service.deleteGuild(badId, 7)).rejects.toThrow(ValidationError);
+      expect(withTransaction).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([[null], [undefined], ['x'], [0]])('userId inválido (%p) -> UnauthenticatedError', async (badUser) => {
+    const { withTransaction, service } = buildService();
+    await expect(service.deleteGuild(10, badUser)).rejects.toThrow(UnauthenticatedError);
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
+
+  test('guilda inexistente -> GuildNotFoundError e nada é alterado', async () => {
+    const { repository, service } = buildService({ guild: null });
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow(GuildNotFoundError);
+    expect(repository.findMembership).not.toHaveBeenCalled();
+    expectNothingChanged(repository);
+  });
+
+  test('guilda já encerrada -> GuildNotFoundError e nada é alterado', async () => {
+    const { repository, service } = buildService({ guild: { id: 10, name: 'Física', closedAt: new Date() } });
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow(GuildNotFoundError);
+    expectNothingChanged(repository);
+  });
+
+  test('membro comum -> ForbiddenError e nada é alterado', async () => {
+    const { repository, service } = buildService({ membership: { ...adminMembership, role: 'member' } });
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow(ForbiddenError);
+    expectNothingChanged(repository);
+  });
+
+  test('admin com vínculo INATIVO -> ForbiddenError', async () => {
+    const { repository, service } = buildService({ membership: { ...adminMembership, status: 'INATIVO' } });
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow(ForbiddenError);
+    expectNothingChanged(repository);
+  });
+
+  test('visitante (sem vínculo) -> ForbiddenError e nada é alterado', async () => {
+    const { repository, service } = buildService({ membership: null });
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow(ForbiddenError);
+    expectNothingChanged(repository);
+  });
+
+  test('falha ao remover os vínculos propaga o erro (a transação faz rollback)', async () => {
+    const { repository, service } = buildService();
+    repository.deleteMembershipsByGuild.mockRejectedValue(new Error('db fora do ar'));
+    await expect(service.deleteGuild(10, 7)).rejects.toThrow('db fora do ar');
   });
 });

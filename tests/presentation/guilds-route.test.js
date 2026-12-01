@@ -416,3 +416,112 @@ test('GET /guilds?member=me sem sessão -> 401 e o serviço não é chamado', as
   assert.equal(res.status, 401);
   assert.equal(called, false);
 });
+
+// ---- DELETE /api/v1/guilds/{id} (Issue "Apagar guilda") ----------------------------------------
+
+const remove = (route, id) => route.remove({ method: 'DELETE', headers: AUTH, params: { id } });
+
+function buildDeleteRoute(requesterId = 42) {
+  const store = {
+    guilds: [{ id: 5, name: 'Física Básica', closedAt: null }],
+    memberships: [
+      { guildId: 5, userId: 42, role: 'admin', status: 'ATIVO' },
+      { guildId: 5, userId: 77, role: 'member', status: 'ATIVO' },
+    ],
+  };
+  const repository = {
+    lockGuildForClosure: async (id) => store.guilds.find((g) => g.id === id) ?? null,
+    findMembership: async (guildId, userId) =>
+      store.memberships.find((m) => m.guildId === guildId && m.userId === userId) ?? null,
+    closeGuild: async (id) => {
+      store.guilds.find((g) => g.id === id).closedAt = new Date();
+    },
+    deleteMembershipsByGuild: async (id) => {
+      store.memberships = store.memberships.filter((m) => m.guildId !== id);
+    },
+  };
+  const service = createGuildService({ repository, withTransaction: (work) => work({}) });
+  return { store, route: createGuildsRoute({ requireUser: async () => requesterId, ...service }) };
+}
+
+test('DELETE sem sessão válida -> 401 e o serviço não é chamado', async () => {
+  let called = false;
+  const route = createGuildsRoute({ requireUser: rejectAuth, deleteGuild: async () => (called = true) });
+  const res = await route.remove({ method: 'DELETE', headers: {}, params: { id: '5' } });
+  assert.equal(res.status, 401);
+  assert.equal(called, false);
+});
+
+test('DELETE com sucesso -> 204 sem corpo e repassa id e userId ao serviço', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    deleteGuild: async (id, userId) => {
+      received = { id, userId };
+    },
+  });
+  const res = await remove(route, '5');
+  assert.equal(res.status, 204);
+  assert.equal(res.body, undefined);
+  assert.deepEqual(received, { id: '5', userId: 42 });
+});
+
+test('DELETE: erro inesperado -> 500 sem vazar detalhes', async () => {
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    const route = createGuildsRoute({
+      requireUser: authenticated,
+      deleteGuild: async () => {
+        throw new Error('senha do banco: segredo');
+      },
+    });
+    const res = await remove(route, '5');
+    assert.equal(res.status, 500);
+    assert.ok(!JSON.stringify(res.body).includes('segredo'));
+  } finally {
+    console.error = originalError;
+  }
+});
+
+test('método diferente de DELETE em /guilds/{id} -> 405 com Allow: DELETE', async () => {
+  const route = createGuildsRoute({ requireUser: authenticated });
+  const res = await route.remove({ method: 'GET', headers: AUTH, params: { id: '5' } });
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.Allow, 'DELETE');
+});
+
+test('DELETE com id inválido -> 400 e nada é alterado', async () => {
+  const { route, store } = buildDeleteRoute();
+  for (const id of ['abc', '0', '-1', '1.5', undefined]) {
+    const res = await remove(route, id);
+    assert.equal(res.status, 400);
+  }
+  assert.equal(store.guilds[0].closedAt, null);
+});
+
+test('DELETE pelo admin -> 204, guilda encerrada (linha preservada) e vínculos removidos', async () => {
+  const { route, store } = buildDeleteRoute();
+  const res = await remove(route, '5');
+  assert.equal(res.status, 204);
+  assert.equal(store.guilds.length, 1);
+  assert.ok(store.guilds[0].closedAt);
+  assert.equal(store.memberships.length, 0);
+});
+
+test('DELETE de guilda já encerrada ou inexistente -> 404', async () => {
+  const { route } = buildDeleteRoute();
+  assert.equal((await remove(route, '5')).status, 204);
+  assert.equal((await remove(route, '5')).status, 404);
+  assert.equal((await remove(route, '999')).status, 404);
+});
+
+test('DELETE por membro comum ou visitante -> 403 e a guilda continua ativa', async () => {
+  for (const requesterId of [77, 88]) {
+    const { route, store } = buildDeleteRoute(requesterId);
+    const res = await remove(route, '5');
+    assert.equal(res.status, 403);
+    assert.equal(store.guilds[0].closedAt, null);
+    assert.equal(store.memberships.length, 2);
+  }
+});

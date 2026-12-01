@@ -2,6 +2,7 @@
 // Orquestra os casos de uso de guilda. Não conhece HTTP, DOM nem SQL.
 import {
   ConflictError,
+  ForbiddenError,
   ForeignKeyViolationError,
   UnauthenticatedError,
   UniqueViolationError,
@@ -16,7 +17,9 @@ import {
   GUILD_MEMBERS_PREVIEW_LIMIT,
   GUILD_MESSAGES,
   GUILD_ROLES,
+  canDeleteGuild,
   decideAdminLeave,
+  isGuildClosed,
   isGuildFull,
   parseGuildId,
   parsePositiveId,
@@ -238,7 +241,33 @@ export function createGuildService({ repository, withTransaction }) {
     }
   }
 
-  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds, joinGuild, leaveGuild };
+  /**
+   * Issue "Apagar guilda": só o administrador encerra a guilda. Encerramento lógico
+   * (`closed_at`) + remoção dos vínculos na MESMA transação, com a linha da guilda bloqueada.
+   * Erros: 400 (id) · 401 · 403 (não é admin) · 404 (inexistente ou já encerrada).
+   */
+  async function deleteGuild(guildId, userId) {
+    const requesterId = parsePositiveId(userId);
+    if (requesterId === null) throw new UnauthenticatedError();
+
+    const id = parsePositiveId(guildId);
+    if (id === null) throw new ValidationError({ id: GUILD_MESSAGES.GUILD_ID_INVALID });
+
+    await withTransaction(async (tx) => {
+      const guild = await repository.lockGuildForClosure(id, tx);
+      if (!guild || isGuildClosed(guild)) {
+        throw new GuildNotFoundError(GUILD_MESSAGES.GUILD_NOT_FOUND_OR_CLOSED);
+      }
+
+      const membership = await repository.findMembership(id, requesterId, tx);
+      if (!canDeleteGuild(membership)) throw new ForbiddenError(GUILD_MESSAGES.DELETE_FORBIDDEN);
+
+      await repository.closeGuild(id, tx);
+      await repository.deleteMembershipsByGuild(id, tx);
+    });
+  }
+
+  return { createGuild, listGuildCategories, listAvailableGuilds, listMyGuilds, joinGuild, leaveGuild, deleteGuild };
 }
 
 const defaultService = createGuildService({
@@ -252,3 +281,4 @@ export const listAvailableGuilds = defaultService.listAvailableGuilds;
 export const joinGuild = defaultService.joinGuild;
 export const leaveGuild = defaultService.leaveGuild;
 export const listMyGuilds = defaultService.listMyGuilds;
+export const deleteGuild = defaultService.deleteGuild;

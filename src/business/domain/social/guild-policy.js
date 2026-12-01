@@ -49,7 +49,19 @@ export const GUILD_MESSAGES = Object.freeze({
   NEW_ADMIN_SELF: 'O novo administrador deve ser outra pessoa.',
   NEW_ADMIN_NOT_MEMBER: 'O novo administrador deve ser um membro desta guilda.',
   MEMBER_INVALID: `O filtro member aceita somente "${GUILD_MEMBER_FILTER_ME}".`,
+  GUILD_NOT_FOUND_OR_CLOSED: 'Guilda não encontrada ou encerrada.',
+  DELETE_FORBIDDEN: 'Apenas o administrador da guilda pode apagá-la.',
 });
+
+/** Issue "Apagar guilda": somente o administrador ATIVO da guilda pode encerrá-la. */
+export function canDeleteGuild(membership) {
+  return membership?.role === GUILD_ROLES.ADMIN && membership?.status === GUILD_MEMBERSHIP_STATUS.ACTIVE;
+}
+
+/** Guilda encerrada logicamente (`closed_at` preenchido). */
+export function isGuildClosed(guild) {
+  return Boolean(guild?.closedAt);
+}
 
 /** NFC + espaços colapsados + trim, para que "Física  Básica " e "Física Básica" sejam o mesmo nome. */
 export function normalizeGuildName(rawName) {
