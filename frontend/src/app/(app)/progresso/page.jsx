@@ -13,6 +13,17 @@ export default function Page() {
   const [quests, setQuests] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [periodo, setPeriodo] = useState('todos');
+
+  const agora = new Date();
+  const inicioPeriodo = new Date(agora);
+  inicioPeriodo.setHours(0, 0, 0, 0);
+  if (periodo === 'semanal') {
+    inicioPeriodo.setDate(inicioPeriodo.getDate() - ((inicioPeriodo.getDay() + 6) % 7));
+  } else if (periodo === 'mensal') {
+    inicioPeriodo.setDate(1);
+  }
+  const questsFiltradas = periodo === 'todos' ? quests : quests.filter((quest) => new Date(quest.completedAt) >= inicioPeriodo);
 
   useEffect(() => {
     listCompletedQuests()
@@ -28,6 +39,13 @@ export default function Page() {
       <header style={{ marginBottom: 24 }}>
         <h1>Meu Progresso</h1>
         <p>Quests concluídas por você, da mais recente para a mais antiga.</p>
+        <label htmlFor="progresso-periodo">Período</label>{' '}
+        <select id="progresso-periodo" value={periodo} onChange={(event) => setPeriodo(event.target.value)}>
+          <option value="todos">Todo o período</option>
+          <option value="diario">Hoje</option>
+          <option value="semanal">Esta semana</option>
+          <option value="mensal">Este mês</option>
+        </select>
       </header>
       {carregando ? (
         <div role="status" aria-label="Carregando suas quests" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-muted, #666)' }}>
@@ -40,12 +58,15 @@ export default function Page() {
       {!carregando && erro ? (
         <div role="alert"><p>{erro}</p><Button href="/login">Ir para o login</Button></div>
       ) : null}
-      {!carregando && !erro && quests.length === 0 ? (
-        <EmptyState title="Nenhuma quest concluída ainda" description="As quests que você concluir aparecerão aqui." />
+      {!carregando && !erro && questsFiltradas.length === 0 ? (
+        <EmptyState
+          title={quests.length === 0 ? 'Nenhuma quest concluída ainda' : 'Nenhuma quest neste período'}
+          description={quests.length === 0 ? 'As quests que você concluir aparecerão aqui.' : 'Escolha outro período para consultar seu progresso.'}
+        />
       ) : null}
-      {!carregando && !erro && quests.length > 0 ? (
+      {!carregando && !erro && questsFiltradas.length > 0 ? (
         <ul style={{ display: 'grid', gap: 12, listStyle: 'none', margin: 0, padding: 0 }}>
-          {quests.map((quest) => (
+          {questsFiltradas.map((quest) => (
             <li key={quest.id} style={{ border: '1px solid var(--border, #ddd)', borderRadius: 12, padding: 18 }}>
               <h2 style={{ margin: '0 0 8px' }}>{quest.title}</h2>
               <p style={{ margin: 0, color: 'var(--muted, #666)' }}>
