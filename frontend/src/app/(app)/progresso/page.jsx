@@ -33,6 +33,7 @@ export default function Page() {
         <div role="status" aria-label="Carregando suas quests" style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-muted, #666)' }}>
           <style>{'@keyframes progresso-spinner-spin { to { transform: rotate(360deg); } }'}</style>
           <span aria-hidden="true" style={{ width: 20, height: 20, border: '3px solid var(--color-line, #ddd)', borderTopColor: 'var(--color-primary, #555)', borderRadius: '50%', animation: 'progresso-spinner-spin 0.8s linear infinite' }} />
+
           <span>Carregando suas quests...</span>
         </div>
       ) : null}
