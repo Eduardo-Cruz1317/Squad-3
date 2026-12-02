@@ -132,7 +132,11 @@ export function createQuestsRoute({
 
       if (method === 'GET') {
         if (String(query?.rota ?? '') === 'concluidas') {
-          return json(200, { quests: await listCompletedQuests(userId) });
+          const requestedUserId = query?.usuario === undefined ? userId : Number(query.usuario);
+          if (!Number.isSafeInteger(requestedUserId) || requestedUserId < 1) {
+            return json(400, { message: 'Usuário inválido.' });
+          }
+          return json(200, { quests: await listCompletedQuests(requestedUserId) });
         }
         const parsed = parseListQuery(query);
         if (parsed.errors) return validationResponse(parsed.errors);

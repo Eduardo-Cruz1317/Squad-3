@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import PageHeader from '@/components/PageHeader/PageHeader';
 import { getRanking } from '@/services/ranking';
@@ -54,7 +55,9 @@ export default function Page() {
             {ranking.map((user, index) => (
               <li className={styles.row} key={user.id}>
                 <span className={styles.position} aria-label={`${index + 1}º lugar`}>{index + 1}</span>
-                <span className={styles.name}>{user.name}</span>
+                <Link className={styles.name} href={`/progresso?usuario=${encodeURIComponent(user.id)}&nome=${encodeURIComponent(user.name)}`} aria-label={`Ver progresso de ${user.name}`}>
+                  {user.name}
+                </Link>
                 <span className={styles.level}>Nível {user.level}</span>
                 <strong className={styles.xp}>{user.totalXp.toLocaleString('pt-BR')} XP</strong>
               </li>
