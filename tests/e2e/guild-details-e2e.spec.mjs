@@ -53,13 +53,29 @@ test.describe('Detalhes da guilda', () => {
     await page.goto('/guilds');
     await page.getByRole('link', { name: 'Matemática Avançada' }).click();
 
-    await expect(page).toHaveURL(/\/guilds\/42$/);
+    await expect(page).toHaveURL(/\/guilds\?guildId=42$/);
     await expect(page.getByRole('heading', { name: 'Matemática Avançada' })).toBeVisible();
     await expect(page.getByText('Um grupo para estudar cálculo e álgebra.')).toBeVisible();
     await expect(page.getByLabel('Total de 3 membros')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Entre no grupo para ver' })).toBeVisible();
     await expect(page.getByText('Conteúdo interno confidencial')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Entrar na guilda' })).toBeVisible();
+  });
+
+  test('abre detalhes pelo link estático com guildId na query', async ({ page }) => {
+    await signIn(page);
+    await page.route('**/api/v1/guilds/42', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(guildDetails()),
+      });
+    });
+
+    await page.goto('/guilds?guildId=42');
+
+    await expect(page.getByRole('heading', { name: 'Matemática Avançada' })).toBeVisible();
+    await expect(page.getByText('Um grupo para estudar cálculo e álgebra.')).toBeVisible();
   });
 
   test('membro vê publicações e autor', async ({ page }) => {

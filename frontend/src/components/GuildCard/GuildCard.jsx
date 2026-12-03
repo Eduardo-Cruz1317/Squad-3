@@ -39,7 +39,7 @@ export default function GuildCard({ guild, onJoined, onUnauthorized }) {
   return (
     <FolderCard className={styles.card} role="group" aria-labelledby={titleId}>
       <h2 id={titleId} className={styles.name}>
-        <Link href={`/guilds/${encodeURIComponent(guild.id)}`} className={styles.detailsLink}>
+        <Link href={`/guilds?guildId=${encodeURIComponent(guild.id)}`} className={styles.detailsLink}>
           {guild.name}
         </Link>
       </h2>
@@ -49,7 +49,7 @@ export default function GuildCard({ guild, onJoined, onUnauthorized }) {
       </div>
       {guild.admin && <p className={styles.admin}>Administrador: {guild.admin}</p>}
       {guild.isMember ? (
-        <Button href={`/guilds/${encodeURIComponent(guild.id)}`} variant="secondary" block aria-label={`Abrir guilda ${guild.name}`}>
+        <Button href={`/guilds?guildId=${encodeURIComponent(guild.id)}`} variant="secondary" block aria-label={`Abrir guilda ${guild.name}`}>
           Abrir guilda
         </Button>
       ) : (

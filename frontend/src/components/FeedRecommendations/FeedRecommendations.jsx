@@ -45,7 +45,7 @@ export default function FeedRecommendations({ recommendations }) {
           <ul className={styles.list} role="list">
             {guilds.map((guild) => (
               <li key={guild.id}>
-                <Link href={`/guilds/${encodeURIComponent(guild.id)}`} className={styles.guildLink}>
+                <Link href={`/guilds?guildId=${encodeURIComponent(guild.id)}`} className={styles.guildLink}>
                   <span className={styles.name}>{guild.name}</span>
                   <span className={styles.meta}>
                     {[guild.category, memberLabel(guild.memberCount)].filter(Boolean).join(' · ')}
