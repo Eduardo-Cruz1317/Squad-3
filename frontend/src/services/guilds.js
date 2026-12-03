@@ -69,9 +69,13 @@ export async function fetchCategories() {
  * 401 e 409 (nome em uso) — o erro lançado traz `status`, `code` e `fields`.
  * A descrição não é enviada: o backend ainda não aceita o campo.
  */
-export function createGuild({ name, categoryId }) {
-  // TODO(api): enviar `description` quando o backend aceitar o campo.
-  return apiPost('/api/v1/guilds', { name, categoryId });
+export function createGuild({ name, categoryId, description = '' }) {
+  return apiPost('/api/v1/guilds', { name, categoryId, description });
+}
+
+/** GET /api/v1/guilds/:id: detalhes públicos e publicações apenas para membros ativos. */
+export function getGuildDetails(guildId) {
+  return apiGet(`/api/v1/guilds/${encodeURIComponent(guildId)}`);
 }
 
 /** POST /api/v1/guilds/:id/members: ingressa na guilda usando a sessão atual. */

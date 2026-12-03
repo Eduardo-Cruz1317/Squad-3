@@ -71,6 +71,7 @@ test.describe('Criação de guilda', () => {
 
     await dialog.getByLabel('Nome da guilda').fill('  Matemática   Avançada ');
     await dialog.getByLabel('Categoria').selectOption('3');
+    await dialog.getByLabel('Descrição (opcional)').fill('Grupo para estudar cálculo.');
     await dialog.getByRole('button', { name: 'Criar guilda' }).click();
 
     await expect(dialog).toBeHidden();
@@ -81,7 +82,11 @@ test.describe('Criação de guilda', () => {
     expect(requestData).toEqual({
       method: 'POST',
       authorization: 'Bearer e2e-guild-token',
-      body: { name: 'Matemática Avançada', categoryId: '3' },
+      body: {
+        name: 'Matemática Avançada',
+        categoryId: '3',
+        description: 'Grupo para estudar cálculo.',
+      },
     });
   });
 
