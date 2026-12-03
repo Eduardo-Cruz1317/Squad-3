@@ -44,6 +44,10 @@
       "destination": "/api/v1/quests?rota=concluir&id=:id"
     },
     {
+      "source": "/api/v1/guilds/:id/members",
+      "destination": "/api/v1/guilds?rota=join&id=:id"
+    },
+    {
       "source": "/api/v1/guilds/:id",
       "destination": "/api/v1/guilds?rota=guild&id=:id"
     },

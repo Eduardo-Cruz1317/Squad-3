@@ -215,9 +215,21 @@ describe('removeMembership / updateMemberRole', () => {
 });
 
 describe('findAvailableGuilds após a coluna status', () => {
-  test('o total de membros conta só vínculos ATIVOS', async () => {
-    const db = fakeDb([]);
-    await repo.findAvailableGuilds({ search: null, limit: 20, offset: 0 }, db);
+  test('o total de membros conta só vínculos ATIVOS e informa o vínculo ativo do usuário', async () => {
+    const db = fakeDb([{
+      id: '5',
+      name: 'Física',
+      category_id: '2',
+      category_name: 'Ciências',
+      member_count: 2,
+      is_member: true,
+      created_at: new Date(0),
+    }]);
+    const result = await repo.findAvailableGuilds({ search: null, limit: 20, offset: 0, userId: 42 }, db);
+
+    expect(result.guilds[0]).toMatchObject({ id: 5, memberCount: 2, isMember: true });
     expect(sqlOf(db)).toContain("m.guild_id = g.id AND m.status = 'ATIVO'");
+    expect(sqlOf(db)).toContain('me.user_id = $4 AND me.status = \'ATIVO\'');
+    expect(paramsOf(db)).toEqual([null, 21, 0, 42]);
   });
 });

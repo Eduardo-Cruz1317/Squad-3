@@ -9,6 +9,26 @@ import { GuildNotFoundError } from '../../../src/business/application/social/gui
 import { ForbiddenError } from '../../../src/shared/errors.js';
 
 describe('Serviço de Guildas (guild.service)', () => {
+  test('lista guildas com o estado de associação do usuário autenticado', async () => {
+    const repository = {
+      findAvailableGuilds: jest.fn().mockResolvedValue({
+        guilds: [{ id: 5, isMember: true }],
+        hasMore: false,
+      }),
+    };
+    const service = createGuildService({ repository, withTransaction: jest.fn() });
+
+    const result = await service.listAvailableGuilds({}, 42);
+
+    expect(repository.findAvailableGuilds).toHaveBeenCalledWith({
+      search: null,
+      limit: 20,
+      offset: 0,
+      userId: 42,
+    });
+    expect(result.guilds[0].isMember).toBe(true);
+  });
+
   test('cria guilda com sucesso quando usuário, categoria e nome são válidos', async () => {
     const repository = {
       findCategoryById: jest.fn().mockResolvedValue({ id: 2, name: 'Exatas' }),

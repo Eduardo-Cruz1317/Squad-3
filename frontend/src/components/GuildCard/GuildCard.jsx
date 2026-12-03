@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import Button from '@/components/Button/Button';
 import FolderCard from '@/components/FolderCard/FolderCard';
 import Skeleton from '@/components/Skeleton/Skeleton';
 import Tag from '@/components/Tag/Tag';
+import { joinGuild } from '@/services/guilds';
 import styles from './GuildCard.module.css';
 
 function memberLabel(count) {
@@ -9,12 +11,29 @@ function memberLabel(count) {
 }
 
 /**
- * Card de guilda em Explorar (58:653): nome, categoria, membros e "Abrir guilda".
- * TODO(api): mostrar "Entrar na guilda" quando a listagem informar `isMember` e
- * existir POST /api/v1/guilds/:id/members. O administrador só aparece se vier da API.
+ * Card de guilda em Explorar: membros ativos e ação de acordo com o vínculo atual.
  */
-export default function GuildCard({ guild }) {
+export default function GuildCard({ guild, onJoined, onUnauthorized }) {
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState('');
   const titleId = `guilda-${guild.id}-nome`;
+
+  async function handleJoin() {
+    setJoining(true);
+    setJoinError('');
+    try {
+      const membership = await joinGuild(guild.id);
+      onJoined(guild.id, membership);
+    } catch (error) {
+      if (error.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setJoinError(error.message || 'Não foi possível entrar na guilda.');
+    } finally {
+      setJoining(false);
+    }
+  }
 
   return (
     <FolderCard className={styles.card} role="group" aria-labelledby={titleId}>
@@ -24,9 +43,22 @@ export default function GuildCard({ guild }) {
         <span>{memberLabel(guild.memberCount)}</span>
       </div>
       {guild.admin && <p className={styles.admin}>Administrador: {guild.admin}</p>}
-      <Button href={`/guilds/${encodeURIComponent(guild.id)}`} variant="secondary" block aria-label={`Abrir guilda ${guild.name}`}>
-        Abrir guilda
-      </Button>
+      {guild.isMember ? (
+        <Button href={`/guilds/${encodeURIComponent(guild.id)}`} variant="secondary" block aria-label={`Abrir guilda ${guild.name}`}>
+          Abrir guilda
+        </Button>
+      ) : (
+        <Button
+          variant="primary"
+          block
+          loading={joining}
+          onClick={handleJoin}
+          aria-label={`Entrar na guilda ${guild.name}`}
+        >
+          {joining ? 'Entrando...' : 'Entrar na guilda'}
+        </Button>
+      )}
+      {joinError && <p className={styles.joinError} role="alert">{joinError}</p>}
     </FolderCard>
   );
 }

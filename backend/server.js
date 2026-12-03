@@ -170,6 +170,8 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/api/v1/users/me/progress') return currentUserProgressHttp(req, res);
   if (url.pathname === '/api/v1/guilds') return guildsHttp.guilds(req, res);
   if (url.pathname === '/api/v1/guild-categories') return guildsHttp.categories(req, res);
+  const guildMembership = /^\/api\/v1\/guilds\/([^/]+)\/members\/?$/.exec(url.pathname);
+  if (guildMembership) return guildsHttp.guildMembership(req, res, guildMembership[1]);
   const guildById = /^\/api\/v1\/guilds\/([^/]+)\/?$/.exec(url.pathname);
   if (guildById) return guildsHttp.guildById(req, res, guildById[1]);
   if (url.pathname === '/api/v1/feed') return feedHttp.feed(req, res);

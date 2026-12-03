@@ -154,15 +154,18 @@ export default function CreateGuildModal({ open, onClose, onCreated }) {
             className={`${styles.control} ${errors.name ? styles.invalid : ''}`}
             type="text"
             value={name}
-            maxLength={120}
             autoComplete="off"
             placeholder="Ex.: Cálculo I — Turma B"
             disabled={submitting}
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={describedBy('name')}
             onChange={(event) => {
-              setName(event.target.value);
-              setErrors((current) => ({ ...current, name: undefined }));
+              const nextName = event.target.value;
+              setName(nextName);
+              setErrors((current) => ({
+                ...current,
+                name: nextName && !isValidGuildName(nextName) ? MESSAGES.name : undefined,
+              }));
             }}
           />
           <FieldError id="criar-guilda-name-erro">{errors.name}</FieldError>

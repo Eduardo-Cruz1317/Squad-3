@@ -40,6 +40,7 @@ export function toGuildCard(guild) {
     name: guild.name,
     category: guild.categoryName ?? '',
     memberCount: guild.memberCount ?? 1,
+    isMember: guild.isMember ?? Boolean(guild.membership),
     createdAt: guild.createdAt,
   };
 }
@@ -71,4 +72,9 @@ export async function fetchCategories() {
 export function createGuild({ name, categoryId }) {
   // TODO(api): enviar `description` quando o backend aceitar o campo.
   return apiPost('/api/v1/guilds', { name, categoryId });
+}
+
+/** POST /api/v1/guilds/:id/members: ingressa na guilda usando a sessão atual. */
+export function joinGuild(guildId) {
+  return apiPost(`/api/v1/guilds/${encodeURIComponent(guildId)}/members`, {});
 }

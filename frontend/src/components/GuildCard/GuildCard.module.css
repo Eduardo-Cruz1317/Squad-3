@@ -33,3 +33,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.joinError {
+  color: var(--color-error);
+  font-size: var(--text-sm);
+}
