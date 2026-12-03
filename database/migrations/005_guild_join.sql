@@ -4,7 +4,7 @@
 --
 -- Não sobrescreve 003_social.sql nem 004_guild_discovery.sql (que já criou
 -- `guilds.active`). Idempotente: pode ser reaplicada.
--- Espelhado em supabase/migrations/20261201000000_guild_join.sql.
+-- Espelhado em supabase/migrations/20261201000050_guild_join.sql.
 --
 -- ESCOPO DESTA CAMADA: apenas estrutura. As regras (limite de vagas, papel
 -- 'member', reativação) ficam em src/business/{domain,application}/social/.

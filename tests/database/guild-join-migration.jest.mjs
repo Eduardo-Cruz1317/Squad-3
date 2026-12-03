@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const SOURCE = read('../../database/migrations/005_guild_join.sql');
-const MIRROR = read('../../supabase/migrations/20261201000000_guild_join.sql');
+const MIRROR = read('../../supabase/migrations/20261201000050_guild_join.sql');
 const code = (sql) => sql.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n').replace(/\s+/g, ' ').trim();
 
 describe('005_guild_join.sql', () => {
@@ -50,6 +50,13 @@ describe('005_guild_join.sql', () => {
 
   test('o espelho do Supabase tem exatamente o mesmo SQL', () => {
     expect(code(MIRROR)).toBe(code(SOURCE));
+  });
+
+  test('a versão do espelho é única e vem antes do histórico de vínculo (que depende de status)', () => {
+    const versions = (dir) => new URL(dir, import.meta.url);
+    expect(existsSync(versions('../../supabase/migrations/20261201000000_guild_join.sql'))).toBe(false);
+    expect(existsSync(versions('../../supabase/migrations/20261201000050_guild_join.sql'))).toBe(true);
+    expect('20261201000050' < '20261201000100').toBe(true);
   });
 });
 

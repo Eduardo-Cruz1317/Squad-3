@@ -6,6 +6,10 @@
 -- `guilds.active`). Idempotente: pode ser reaplicada.
 -- Espelho de database/migrations/005_guild_join.sql para o CLI do Supabase (`supabase db push`).
 --
+-- VERSÃO 20261201000050: antes ocupava 20261201000000, o mesmo prefixo de
+-- 20261201000000_feed.sql (o CLI exige versão única). Precisa rodar ANTES de
+-- 20261201000100_guild_membership_history.sql, que depende de `status`.
+--
 -- ESCOPO DESTA CAMADA: apenas estrutura. As regras (limite de vagas, papel
 -- 'member', reativação) ficam em src/business/{domain,application}/social/.
 --
