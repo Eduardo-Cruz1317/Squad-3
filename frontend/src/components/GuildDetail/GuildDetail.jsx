@@ -18,7 +18,10 @@ function memberLabel(count) {
   return `${formattedCount} ${count === 1 ? 'membro' : 'membros'}`;
 }
 
-function getGuildIdFromPath() {
+function getGuildIdFromLocation() {
+  const queryGuildId = new URLSearchParams(window.location.search).get('guildId');
+  if (queryGuildId !== null) return queryGuildId;
+
   try {
     return decodeURIComponent(window.location.pathname.split('/').filter(Boolean).pop() ?? '');
   } catch {
@@ -26,7 +29,7 @@ function getGuildIdFromPath() {
   }
 }
 
-export default function GuildDetail() {
+export default function GuildDetail({ guildId: requestedGuildId }) {
   const router = useRouter();
   const [guildId, setGuildId] = useState('');
   const [guild, setGuild] = useState(null);
@@ -36,7 +39,7 @@ export default function GuildDetail() {
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    const id = getGuildIdFromPath();
+    const id = requestedGuildId ?? getGuildIdFromLocation();
     setGuildId(id);
     if (!/^[1-9]\d*$/.test(id)) {
       setStatus('not-found');
@@ -64,7 +67,7 @@ export default function GuildDetail() {
     return () => {
       active = false;
     };
-  }, [retry, router]);
+  }, [requestedGuildId, retry, router]);
 
   async function handleJoin() {
     setJoining(true);

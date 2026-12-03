@@ -4,6 +4,11 @@
   "cleanUrls": true,
   "redirects": [
     {
+      "source": "/guilds/:id",
+      "destination": "/guilds?guildId=:id",
+      "permanent": false
+    },
+    {
       "source": "/index.html",
       "destination": "/login",
       "permanent": false
@@ -50,10 +55,6 @@
     {
       "source": "/api/v1/guilds/:id",
       "destination": "/api/v1/guilds?rota=guild&id=:id"
-    },
-    {
-      "source": "/guilds/:id",
-      "destination": "/guilds/_.html"
     }
   ]
 }

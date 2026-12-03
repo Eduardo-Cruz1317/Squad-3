@@ -1,7 +1,7 @@
 import GuildDetail from '@/components/GuildDetail/GuildDetail';
 
-// Export estático: gera uma única página (guilds/_.html). O vercel.json e o
-// backend/server.js reescrevem /guilds/<id> para ela, e o componente lê o id da URL.
+// Exporta a página usada pelo servidor local para atender /guilds/<id>.
+// Em produção, a Vercel redireciona esses links para a rota estática /guilds?guildId=<id>.
 export function generateStaticParams() {
   return [{ id: '_' }];
 }

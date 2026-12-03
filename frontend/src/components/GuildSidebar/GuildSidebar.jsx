@@ -18,7 +18,7 @@ function unreadLabel(count) {
 function MyGuildCard({ guild }) {
   return (
     <FolderCard
-      href={`/guilds/${encodeURIComponent(guild.id)}`}
+      href={`/guilds?guildId=${encodeURIComponent(guild.id)}`}
       highlight
       className={`${styles.card} ${styles.cardHighlight}`}
     >
