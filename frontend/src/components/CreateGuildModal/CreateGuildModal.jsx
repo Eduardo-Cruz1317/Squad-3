@@ -12,7 +12,6 @@ import { createGuild, fetchCategories } from '@/services/guilds';
 import styles from './CreateGuildModal.module.css';
 
 const DESCRIPTION_MAX = 200;
-const CREATED_GUILD_KEY = 'questify_created_guild';
 
 const MESSAGES = {
   name: 'O nome da guilda deve ter entre 3 e 30 caracteres.',
@@ -99,12 +98,13 @@ export default function CreateGuildModal({ open, onClose, onCreated }) {
 
     setSubmitting(true);
     try {
-      // A descrição fica só na interface: o backend ainda não aceita o campo.
-      const guild = await createGuild({ name: normalizeGuildName(name), categoryId });
+      const guild = await createGuild({
+        name: normalizeGuildName(name),
+        categoryId,
+        description: description.trim(),
+      });
       const category = categories.find((option) => String(option.id) === String(categoryId));
       const created = { ...guild, categoryName: category?.name };
-      // A página de detalhe ainda não tem endpoint próprio: lê a última guilda criada daqui.
-      window.sessionStorage.setItem(CREATED_GUILD_KEY, JSON.stringify(created));
       setSubmitting(false);
       onCreated(created);
     } catch (error) {
@@ -199,7 +199,6 @@ export default function CreateGuildModal({ open, onClose, onCreated }) {
 
         <div className={styles.field}>
           <label htmlFor="criar-guilda-descricao" className={styles.label}>Descrição (opcional)</label>
-          {/* TODO(api): enviar a descrição quando POST /api/v1/guilds aceitar o campo. */}
           <textarea
             id="criar-guilda-descricao"
             className={`${styles.control} ${styles.textarea}`}
