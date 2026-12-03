@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Link from 'next/link';
 import Button from '@/components/Button/Button';
 import FolderCard from '@/components/FolderCard/FolderCard';
 import Skeleton from '@/components/Skeleton/Skeleton';
@@ -37,7 +38,11 @@ export default function GuildCard({ guild, onJoined, onUnauthorized }) {
 
   return (
     <FolderCard className={styles.card} role="group" aria-labelledby={titleId}>
-      <h2 id={titleId} className={styles.name}>{guild.name}</h2>
+      <h2 id={titleId} className={styles.name}>
+        <Link href={`/guilds/${encodeURIComponent(guild.id)}`} className={styles.detailsLink}>
+          {guild.name}
+        </Link>
+      </h2>
       <div className={styles.meta}>
         {guild.category && <Tag tone="info">{guild.category}</Tag>}
         <span>{memberLabel(guild.memberCount)}</span>
