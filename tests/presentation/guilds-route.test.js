@@ -146,6 +146,38 @@ test('método diferente de GET em /guilds (list) -> 405 com Allow: GET', async (
   assert.equal(res.headers.Allow, 'GET');
 });
 
+test('POST /guilds/{id}/members exige sessão e repassa id e userId ao caso de uso', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    joinGuild: async (guildId, userId) => {
+      received = { guildId, userId };
+      return { guildId: 12, userId: 42, role: 'member', memberCount: 4 };
+    },
+  });
+
+  const result = await route.join({ method: 'POST', headers: AUTH, params: { id: '12' } });
+  assert.equal(result.status, 201);
+  assert.deepEqual(received, { guildId: '12', userId: 42 });
+  assert.deepEqual(result.body, { guildId: 12, userId: 42, role: 'member', memberCount: 4 });
+
+  const denied = await createGuildsRoute({ requireUser: rejectAuth })
+    .join({ method: 'POST', headers: {}, params: { id: '12' } });
+  assert.equal(denied.status, 401);
+});
+
+test('POST /guilds/{id}/members mapeia guilda lotada e associação existente para 409', async () => {
+  for (const code of ['GUILD_FULL', 'ALREADY_MEMBER']) {
+    const route = createGuildsRoute({
+      requireUser: authenticated,
+      joinGuild: async () => { throw Object.assign(new Error(code), { code }); },
+    });
+    const result = await route.join({ method: 'POST', headers: AUTH, params: { id: '12' } });
+    assert.equal(result.status, 409);
+    assert.equal(result.body.code, code);
+  }
+});
+
 test('limit/offset inválidos (ValidationError da Camada 2) -> 400 com `fields`', async () => {
   const route = createGuildsRoute({
     requireUser: authenticated,
@@ -181,7 +213,7 @@ function buildRoute({ raceOnInsert } = {}) {
     },
     // Fake de `findAvailableGuilds`: todo guild criado no teste conta como disponível
     // (o filtro ativa+pública é garantia da Camada 3/SQL real, coberta à parte com Postgres).
-    findAvailableGuilds: async ({ search, limit, offset }) => {
+    findAvailableGuilds: async ({ search, limit, offset, userId }) => {
       const matches = store.guilds.filter(
         (guild) => !search || guild.name.toLowerCase().includes(search.toLowerCase()),
       );
@@ -193,6 +225,11 @@ function buildRoute({ raceOnInsert } = {}) {
         categoryId: guild.categoryId,
         categoryName: store.categories.find((c) => c.id === guild.categoryId)?.name ?? null,
         memberCount: store.memberships.filter((m) => m.guildId === guild.id).length,
+        isMember: store.memberships.some(
+          (membership) => membership.guildId === guild.id
+            && membership.userId === userId
+            && membership.status !== 'INATIVO',
+        ),
         createdAt: guild.createdAt,
       }));
       return { guilds, hasMore: page.length > limit };

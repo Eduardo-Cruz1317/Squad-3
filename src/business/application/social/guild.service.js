@@ -102,12 +102,16 @@ export function createGuildService({
    * Camada 3), em páginas de até 20, com busca opcional por nome.
    */
   async function listAvailableGuilds(params, userId) {
-    if (parsePositiveId(userId) === null) throw new UnauthenticatedError();
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
 
     const { value, errors } = validateListAvailableGuildsInput(params);
     if (errors) throw new ValidationError(errors);
 
-    const { guilds, hasMore } = await repository.findAvailableGuilds(value);
+    const { guilds, hasMore } = await repository.findAvailableGuilds({
+      ...value,
+      userId: authenticatedUserId,
+    });
     return { guilds, hasMore, limit: value.limit, offset: value.offset };
   }
 

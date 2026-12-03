@@ -10,6 +10,7 @@ import {
   createGuild as defaultCreateGuild,
   deleteGuild as defaultDeleteGuild,
   getGuildDetails as defaultGetGuildDetails,
+  joinGuild as defaultJoinGuild,
   listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
   listMyGuilds as defaultListMyGuilds,
@@ -23,6 +24,8 @@ const STATUS_BY_CODE = Object.freeze({
   FORBIDDEN: 403,
   GUILD_NOT_FOUND: 404,
   GUILD_NAME_ALREADY_USED: 409,
+  ALREADY_MEMBER: 409,
+  GUILD_FULL: 409,
 });
 
 const BODY_ERRORS = Object.freeze({
@@ -56,6 +59,7 @@ export function createGuildsRoute({
   listMyGuilds = defaultListMyGuilds,
   deleteGuild = defaultDeleteGuild,
   getGuildDetails = defaultGetGuildDetails,
+  joinGuild = defaultJoinGuild,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -109,6 +113,17 @@ export function createGuildsRoute({
     }
   }
 
+  /** POST /api/v1/guilds/{id}/members -> 201 | 400 | 401 | 404 | 409 */
+  async function join({ method, headers, params } = {}) {
+    if (method !== 'POST') return methodNotAllowed('POST');
+    try {
+      const userId = await requireUser(headers);
+      return json(201, await joinGuild(params?.id, userId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
   /** GET /api/v1/guilds/{id} -> 200 | 400 | 401 | 404 | 500 */
   async function details({ method, headers, params } = {}) {
     if (method !== 'GET') return methodNotAllowed('GET');
@@ -139,5 +154,5 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories, list, details, remove };
+  return { create, categories, list, join, details, remove };
 }

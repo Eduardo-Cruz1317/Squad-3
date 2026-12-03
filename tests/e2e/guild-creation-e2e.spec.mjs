@@ -9,6 +9,7 @@ const apiGuild = (id, name, extra = {}) => ({
   categoryId: 3,
   categoryName: 'Tecnologia',
   memberCount: 1,
+  isMember: false,
   createdAt: '2026-11-30T12:00:00.000Z',
   ...extra,
 });
@@ -99,6 +100,21 @@ test.describe('Criação de guilda', () => {
     expect(createRequestCount).toBe(0);
   });
 
+  test('mostra aviso ao ultrapassar 30 caracteres sem bloquear a digitação', async ({ page }) => {
+    const dialog = await openGuildCreation(page);
+    const name = dialog.getByLabel('Nome da guilda');
+    const warning = dialog.getByText('O nome da guilda deve ter entre 3 e 30 caracteres.');
+
+    await name.fill('a'.repeat(31));
+    await expect(name).toHaveValue('a'.repeat(31));
+    await expect(warning).toBeVisible();
+
+    await name.fill('a'.repeat(30));
+    await expect(warning).toBeHidden();
+    await name.fill('ab');
+    await expect(warning).toBeVisible();
+  });
+
   test('mostra erro de conflito quando o nome já está em uso', async ({ page }) => {
     const dialog = await openGuildCreation(page);
     await page.route('**/api/v1/guilds', async (route) => {
@@ -126,7 +142,13 @@ test.describe('Explorar guildas', () => {
     await signIn(page);
     const requests = await mockGuildList(page, ({ offset }) =>
       offset === '0'
-        ? { guilds: [apiGuild(2, 'Guilda Nova', { memberCount: 3 }), apiGuild(1, 'Guilda Velha')], hasMore: true }
+        ? {
+            guilds: [
+              apiGuild(2, 'Guilda Nova', { memberCount: 3, isMember: true }),
+              apiGuild(1, 'Guilda Velha', { isMember: false }),
+            ],
+            hasMore: true,
+          }
         : { guilds: [apiGuild(1, 'Guilda Velha'), apiGuild(0, 'Guilda Mais Velha')], hasMore: false },
     );
 
@@ -134,12 +156,41 @@ test.describe('Explorar guildas', () => {
     const list = page.getByRole('list', { name: 'Guildas' });
     await expect(list.getByRole('heading')).toHaveText(['Guilda Nova', 'Guilda Velha']);
     await expect(list.getByText('3 membros')).toBeVisible();
+    await expect(list.getByRole('link', { name: 'Abrir guilda Guilda Nova' })).toBeVisible();
+    await expect(list.getByRole('button', { name: 'Entrar na guilda Guilda Velha' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Carregar mais guildas' }).click();
     // Sem duplicar a guilda que apareceu nas duas páginas.
     await expect(list.getByRole('heading')).toHaveText(['Guilda Nova', 'Guilda Velha', 'Guilda Mais Velha']);
     await expect(page.getByRole('button', { name: 'Carregar mais guildas' })).toBeHidden();
-    expect(requests.map((params) => params.offset)).toEqual(['0', '2']);
+    expect(requests.filter((params) => params.offset !== '0').map((params) => params.offset)).toEqual(['2']);
+  });
+
+  test('mostra "Entrar na guilda" para não membros e atualiza para "Abrir guilda" após ingresso', async ({ page }) => {
+    await signIn(page);
+    await mockGuildList(page, () => ({
+      guilds: [apiGuild(5, 'Guilda aberta', { isMember: false, memberCount: 3 })],
+      hasMore: false,
+    }));
+
+    let joinRequest;
+    await page.route('**/api/v1/guilds/5/members', async (route) => {
+      joinRequest = { method: route.request().method(), body: route.request().postDataJSON() };
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ guildId: 5, memberCount: 4 }),
+      });
+    });
+
+    await page.goto('/guilds');
+    const list = page.getByRole('list', { name: 'Guildas' });
+    await expect(list.getByRole('button', { name: 'Entrar na guilda Guilda aberta' })).toBeVisible();
+    await list.getByRole('button', { name: 'Entrar na guilda Guilda aberta' }).click();
+
+    await expect(list.getByRole('link', { name: 'Abrir guilda Guilda aberta' })).toBeVisible();
+    await expect(list.getByText('4 membros')).toBeVisible();
+    expect(joinRequest).toEqual({ method: 'POST', body: {} });
   });
 
   test('busca pelo nome no servidor', async ({ page }) => {

@@ -50,6 +50,14 @@ export default function GuildsExplorer() {
     router.replace('/login');
   }, [router]);
 
+  const handleJoined = useCallback((guildId, membership) => {
+    setGuilds((current) => current.map((guild) => (
+      guild.id === guildId
+        ? { ...guild, isMember: true, memberCount: membership.memberCount ?? guild.memberCount + 1 }
+        : guild
+    )));
+  }, []);
+
   const loadFirstPage = useCallback(async () => {
     const requestId = ++requestRef.current;
     setStatus('loading');
@@ -213,7 +221,7 @@ export default function GuildsExplorer() {
             >
               {guilds.map((guild) => (
                 <li key={guild.id} className={styles.cell}>
-                  <GuildCard guild={guild} />
+                  <GuildCard guild={guild} onJoined={handleJoined} onUnauthorized={handleUnauthorized} />
                 </li>
               ))}
             </ul>
