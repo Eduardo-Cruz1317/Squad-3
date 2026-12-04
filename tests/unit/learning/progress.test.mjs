@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterCompletedQuests } from '../../../frontend/src/lib/progress.mjs';
+import progressPolicy from '../../../src/business/domain/learning/progress-policy.js';
+
+const { filterCompletedQuests } = progressPolicy;
 
 const quest = (id, completedAt) => ({ id, completedAt });
 const fixedNow = new Date('2026-12-04T15:30:00'); // sexta-feira
