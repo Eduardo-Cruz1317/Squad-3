@@ -16,9 +16,8 @@ import { listActivities, publishPost } from '@/services/feed';
 import { listMyGuilds } from '@/services/guilds';
 import { listQuests } from '@/services/quests';
 import { getProgress } from '@/services/user';
+import { applyQuestCompletion, prependActivity, replaceActivity } from '@/lib/dashboard-state.mjs';
 import styles from './HomeScreen.module.css';
-
-const replaceById = (list, updated) => list.map((item) => (item.id === updated.id ? updated : item));
 
 function HomeSkeleton() {
   return (
@@ -88,19 +87,11 @@ export default function HomeScreen() {
   async function handlePublish(text) {
     const author = { name: user?.name ?? 'Você', initials: user?.initials ?? '', tone: 'primary' };
     const post = await publishPost({ text, author });
-    setData((current) => ({ ...current, activities: [post, ...current.activities] }));
+    setData((current) => prependActivity(current, post));
   }
 
-  const updateQuest = (quest, result) => setData((current) => ({
-    ...current,
-    quests: replaceById(current.quests, quest),
-    // A resposta da API já traz os totais persistidos após a conclusão.
-    ...(Number.isFinite(result?.totalXp) && Number.isFinite(result?.level)
-      ? { progress: { xp: result.totalXp, level: result.level } }
-      : {}),
-  }));
-  const updateActivity = (item) =>
-    setData((current) => ({ ...current, activities: replaceById(current.activities, item) }));
+  const updateQuest = (quest, result) => setData((current) => applyQuestCompletion(current, quest, result));
+  const updateActivity = (item) => setData((current) => replaceActivity(current, item));
 
   return (
     <>
