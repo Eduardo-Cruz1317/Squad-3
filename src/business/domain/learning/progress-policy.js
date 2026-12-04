@@ -1,5 +1,5 @@
 /** Retorna as quests concluídas dentro do período selecionado. */
-export function filterCompletedQuests(quests, periodo, now = new Date()) {
+function filterCompletedQuests(quests, periodo, now = new Date()) {
   if (periodo === 'todos') return quests;
 
   const inicioPeriodo = new Date(now);
@@ -12,3 +12,5 @@ export function filterCompletedQuests(quests, periodo, now = new Date()) {
 
   return quests.filter((quest) => new Date(quest.completedAt) >= inicioPeriodo);
 }
+
+module.exports = { filterCompletedQuests };
