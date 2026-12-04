@@ -7,7 +7,7 @@ import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import Modal from '@/components/Modal/Modal';
 import Tag from '@/components/Tag/Tag';
-import { AlertCircleIcon } from '@/components/icons';
+import { AlertCircleIcon, SearchIcon } from '@/components/icons';
 import { formatRelativeTime } from '@/lib/relativeTime';
 import { clearSession } from '@/services/auth';
 import { deleteGuild, getGuildDetails, getGuildMembers, joinGuild, leaveGuild } from '@/services/guilds';
@@ -40,6 +40,7 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
   const [status, setStatus] = useState('loading');
   const [activeTab, setActiveTab] = useState('details');
   const [dialog, setDialog] = useState('');
+  const [memberSearch, setMemberSearch] = useState('');
   const [newAdminId, setNewAdminId] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -85,6 +86,11 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
     () => members.filter((member) => String(member.id) !== String(currentMemberId)),
     [members, currentMemberId],
   );
+  const filteredMembers = useMemo(() => {
+    const query = memberSearch.trim().toLocaleLowerCase('pt-BR');
+    if (!query) return members;
+    return members.filter((member) => member.name.toLocaleLowerCase('pt-BR').includes(query));
+  }, [members, memberSearch]);
 
   function handleUnauthorized(error) {
     if (error.status !== 401) return false;
@@ -142,6 +148,11 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
   function openDialog(name) {
     setActionError('');
     setDialog(name);
+  }
+
+  function openMembersDialog() {
+    setMemberSearch('');
+    setDialog('members');
   }
 
   if (status === 'loading') {
@@ -216,13 +227,20 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
           <section className={styles.panel} aria-labelledby="guild-members-title">
             <div className={styles.panelHeader}>
               <h2 id="guild-members-title" className={styles.panelTitle}>Integrantes</h2>
-              <span className={styles.memberTotal}>{guild.memberCount}</span>
+              <div className={styles.memberPanelActions}>
+                <span className={styles.memberTotal}>{guild.memberCount}</span>
+                {members.length > 4 && (
+                  <button type="button" className={styles.viewAllButton} onClick={openMembersDialog}>
+                    Ver todos
+                  </button>
+                )}
+              </div>
             </div>
             {members.length === 0 ? (
               <p className={styles.muted}>Ainda não há integrantes.</p>
             ) : (
               <ul className={styles.memberList}>
-                {members.map((member, index) => {
+                {members.slice(0, 4).map((member, index) => {
                   const isSelf = String(member.id) === String(user?.id);
                   return (
                     <li key={member.id} className={styles.member}>
@@ -356,6 +374,58 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
       </div>
 
       <Modal
+        open={dialog === 'members'}
+        onClose={() => setDialog('')}
+        title={`Integrantes (${members.length})`}
+        titleId="guild-members-dialog-title"
+      >
+        <div className={styles.membersDialog}>
+          <p className={styles.membersDialogSubtitle}>{guild.name}</p>
+          <label className={styles.memberSearch}>
+            <SearchIcon className={styles.memberSearchIcon} />
+            <input
+              type="search"
+              value={memberSearch}
+              onChange={(event) => setMemberSearch(event.target.value)}
+              placeholder="Buscar integrante"
+              aria-label="Buscar integrante"
+            />
+          </label>
+          {filteredMembers.length === 0 ? (
+            <p className={styles.noMembersFound} role="status">Nenhum integrante encontrado.</p>
+          ) : (
+            <ul className={styles.dialogMemberList} aria-label="Integrantes da guilda">
+              {filteredMembers.map((member, index) => {
+                const isSelf = String(member.id) === String(user?.id);
+                const isMemberAdmin = member.role === 'admin';
+                return (
+                  <li key={member.id} className={styles.dialogMember}>
+                    <Avatar
+                      initials={initialsFromName(member.name)}
+                      size="sm"
+                      tone={index % 2 === 0 ? 'primary' : 'success'}
+                      label={member.name}
+                    />
+                    <div className={styles.dialogMemberInfo}>
+                      <span className={styles.dialogMemberName}>
+                        {member.name}{isSelf ? ' (você)' : ''}
+                      </span>
+                      <Tag
+                        tone={isMemberAdmin ? 'gold' : 'sky'}
+                        className={styles.dialogMemberRole}
+                      >
+                        {isMemberAdmin ? 'Administrador' : 'Integrante'}
+                      </Tag>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
         open={dialog === 'leave'}
         onClose={() => setDialog('')}
         title={isAdmin ? 'Sair e transferir administração' : 'Sair da guilda'}
@@ -431,7 +501,11 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
             <Button variant="secondary" onClick={() => setDialog('')} disabled={actionLoading}>
               Cancelar
             </Button>
-            <Button type="submit" loading={actionLoading} className={styles.dangerButton}>
+            <Button
+              type="submit"
+              loading={actionLoading}
+              className={`${styles.dangerButton} ${styles.confirmDeleteButton}`}
+            >
               {actionLoading ? 'Excluindo...' : 'Confirmar exclusão'}
             </Button>
           </div>

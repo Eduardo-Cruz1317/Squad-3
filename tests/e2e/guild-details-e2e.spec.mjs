@@ -101,6 +101,35 @@ test.describe('Detalhes da guilda', () => {
     await expect(page.getByText('Um grupo para estudar cálculo e álgebra.')).toBeVisible();
   });
 
+  test('abre e filtra a lista completa de integrantes', async ({ page }) => {
+    await signIn(page);
+    await mockGuildMembers(page, [
+      { id: 1, name: 'Ana Silva', role: 'admin', joinedAt: '2026-11-29T12:00:00.000Z' },
+      { id: 2, name: 'Bruno Lima', role: 'member', joinedAt: '2026-11-29T12:00:00.000Z' },
+      { id: 3, name: 'Camila Rocha', role: 'member', joinedAt: '2026-11-29T12:00:00.000Z' },
+      { id: 4, name: 'Diego Santos', role: 'member', joinedAt: '2026-11-29T12:00:00.000Z' },
+      { id: 5, name: 'Marina Alves', role: 'member', joinedAt: '2026-11-29T12:00:00.000Z' },
+      { id: 6, name: 'Pedro Costa', role: 'member', joinedAt: '2026-11-29T12:00:00.000Z' },
+    ]);
+    await page.route('**/api/v1/guilds/42', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(guildDetails({ memberCount: 6 })),
+      });
+    });
+
+    await page.goto('/guilds/42');
+    await page.getByRole('button', { name: 'Ver todos' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Integrantes (6)' })).toBeVisible();
+    await expect(dialog.getByText('Administrador')).toBeVisible();
+    await dialog.getByRole('searchbox', { name: 'Buscar integrante' }).fill('mARINA');
+    await expect(dialog.getByRole('listitem')).toHaveCount(1);
+    await expect(dialog.getByText('Marina Alves')).toBeVisible();
+  });
+
   test('membro vê publicações e autor', async ({ page }) => {
     await signIn(page);
     await mockGuildMembers(page, [
@@ -280,7 +309,9 @@ test.describe('Detalhes da guilda', () => {
 
     await page.goto('/guilds?guildId=42');
     await page.getByRole('button', { name: 'Excluir guilda' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Confirmar exclusão' }).click();
+    const confirmButton = page.getByRole('dialog').getByRole('button', { name: 'Confirmar exclusão' });
+    await expect(confirmButton).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await confirmButton.click();
 
     await expect(page).toHaveURL(/\/guilds$/);
   });
