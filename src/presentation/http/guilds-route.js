@@ -11,6 +11,8 @@ import {
   deleteGuild as defaultDeleteGuild,
   getGuildDetails as defaultGetGuildDetails,
   joinGuild as defaultJoinGuild,
+  leaveGuild as defaultLeaveGuild,
+  listGuildMembers as defaultListGuildMembers,
   listAvailableGuilds as defaultListAvailableGuilds,
   listGuildCategories as defaultListGuildCategories,
   listMyGuilds as defaultListMyGuilds,
@@ -26,6 +28,8 @@ const STATUS_BY_CODE = Object.freeze({
   GUILD_NAME_ALREADY_USED: 409,
   ALREADY_MEMBER: 409,
   GUILD_FULL: 409,
+  SOLE_ADMIN_CANNOT_LEAVE: 409,
+  NEW_ADMIN_REQUIRED: 409,
 });
 
 const BODY_ERRORS = Object.freeze({
@@ -60,6 +64,8 @@ export function createGuildsRoute({
   deleteGuild = defaultDeleteGuild,
   getGuildDetails = defaultGetGuildDetails,
   joinGuild = defaultJoinGuild,
+  leaveGuild = defaultLeaveGuild,
+  listGuildMembers = defaultListGuildMembers,
 } = {}) {
   /** POST /api/v1/guilds -> 201 | 400 | 401 | 409 */
   async function create({ method, headers, body, bodyError } = {}) {
@@ -124,6 +130,35 @@ export function createGuildsRoute({
     }
   }
 
+  /** GET /api/v1/guilds/{id}/members -> 200 | 400 | 401 | 404 */
+  async function members({ method, headers, params } = {}) {
+    if (method !== 'GET') return methodNotAllowed('GET');
+    try {
+      const userId = await requireUser(headers);
+      return json(200, await listGuildMembers(params?.id, userId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
+  /** POST /api/v1/guilds/{id}/leave -> 200 | 400 | 401 | 403 | 404 | 409 */
+  async function leave({ method, headers, params, body, bodyError } = {}) {
+    if (method !== 'POST') return methodNotAllowed('POST');
+    try {
+      const userId = await requireUser(headers);
+      if (bodyError) {
+        const known = BODY_ERRORS[bodyError] ?? BODY_ERRORS.invalid_json;
+        return json(known.status, { code: known.code, message: known.message });
+      }
+      if (body !== undefined && !isPlainObject(body)) {
+        return json(400, { code: BODY_ERRORS.invalid_json.code, message: BODY_ERRORS.invalid_json.message });
+      }
+      return json(200, await leaveGuild(params?.id, userId, body?.newAdminId));
+    } catch (error) {
+      return errorResponse(error);
+    }
+  }
+
   /** GET /api/v1/guilds/{id} -> 200 | 400 | 401 | 404 | 500 */
   async function details({ method, headers, params } = {}) {
     if (method !== 'GET') return methodNotAllowed('GET');
@@ -154,5 +189,5 @@ export function createGuildsRoute({
     }
   }
 
-  return { create, categories, list, join, details, remove };
+  return { create, categories, list, join, members, leave, details, remove };
 }

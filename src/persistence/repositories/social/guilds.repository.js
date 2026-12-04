@@ -342,6 +342,22 @@ export async function listOtherMembers(guildId, userId, db = getPool()) {
   return rows.map((row) => ({ userId: Number(row.user_id), role: row.role }));
 }
 
+/** Todos os membros ATIVOS da guilda, ordenados pela entrada. */
+export async function listActiveMembers(guildId, db = getPool()) {
+  const rows = await db.unsafe(
+    `SELECT user_id, role, joined_at
+       FROM guild_memberships
+      WHERE guild_id = $1 AND status = 'ATIVO'
+      ORDER BY joined_at ASC, user_id ASC`,
+    [guildId],
+  );
+  return rows.map((row) => ({
+    userId: Number(row.user_id),
+    role: row.role,
+    joinedAt: row.joined_at,
+  }));
+}
+
 /** Remove o vínculo (DELETE). Devolve true se havia vínculo. */
 export async function removeMembership(tx, { guildId, userId }) {
   const rows = await tx.unsafe(

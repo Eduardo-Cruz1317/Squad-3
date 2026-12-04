@@ -156,6 +156,22 @@ describe('findMembership / countActiveMembers / listOtherMembers', () => {
     expect(sqlOf(db)).toContain("status = 'ATIVO'");
     expect(paramsOf(db)).toEqual([5, 1]);
   });
+
+  test('listActiveMembers retorna todos os integrantes ativos na ordem de entrada', async () => {
+    const joinedAt = new Date(0);
+    const db = fakeDb([
+      { user_id: '2', role: 'admin', joined_at: joinedAt },
+      { user_id: '3', role: 'member', joined_at: new Date(1) },
+    ]);
+
+    expect(await repo.listActiveMembers(5, db)).toEqual([
+      { userId: 2, role: 'admin', joinedAt },
+      { userId: 3, role: 'member', joinedAt: new Date(1) },
+    ]);
+    expect(sqlOf(db)).toContain("WHERE guild_id = $1 AND status = 'ATIVO'");
+    expect(sqlOf(db)).toContain('ORDER BY joined_at ASC, user_id ASC');
+    expect(paramsOf(db)).toEqual([5]);
+  });
 });
 
 describe('upsertActiveMembership', () => {

@@ -45,3 +45,9 @@ export async function apiPost(path, payload, { authenticated = true } = {}) {
   });
   return readApiResponse(response);
 }
+
+export async function apiDelete(path) {
+  const response = await fetch(path, { method: 'DELETE', headers: authHeaders() });
+  if (response.status === 204) return undefined;
+  return readApiResponse(response);
+}
