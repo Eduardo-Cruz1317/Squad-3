@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import { ApiError, listCompletedQuests } from '@/components/NovaQuest/api';
-import { filterCompletedQuests } from '../../../../src/business/domain/learning/progress-policy.js';
+import { filterCompletedQuests } from '../../../../../src/business/domain/learning/progress-policy.js';
 
 const FORMATO_DATA = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
