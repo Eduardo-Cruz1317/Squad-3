@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createGuildsRoute } from '../../src/presentation/http/guilds-route.js';
 import { createGuildService } from '../../src/business/application/social/guild.service.js';
 import {
+  ConflictError,
   ForeignKeyViolationError,
   UnauthenticatedError,
   UniqueViolationError,
@@ -631,4 +632,59 @@ test('DELETE por membro comum ou visitante -> 403 e a guilda continua ativa', as
     assert.equal(store.guilds[0].closedAt, null);
     assert.equal(store.memberships.length, 2);
   }
+});
+
+test('GET /guilds/{id}/members exige sessão e retorna participantes', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    listGuildMembers: async (id, userId) => {
+      received = { id, userId };
+      return { guildId: 5, members: [{ id: 42, name: 'Ana', role: 'admin' }] };
+    },
+  });
+  const res = await route.members({ method: 'GET', headers: AUTH, params: { id: '5' } });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '5', userId: 42 });
+  assert.deepEqual(res.body.members, [{ id: 42, name: 'Ana', role: 'admin' }]);
+
+  const unauthorized = createGuildsRoute({ requireUser: rejectAuth });
+  assert.equal((await unauthorized.members({ method: 'GET', headers: {}, params: { id: '5' } })).status, 401);
+});
+
+test('POST /guilds/{id}/leave repassa novo admin e mapeia regra obrigatória para 409', async () => {
+  let received;
+  const route = createGuildsRoute({
+    requireUser: authenticated,
+    leaveGuild: async (id, userId, newAdminId) => {
+      received = { id, userId, newAdminId };
+      return { guildId: 5, left: true, newAdminId: 77 };
+    },
+  });
+  const res = await route.leave({
+    method: 'POST',
+    headers: AUTH,
+    params: { id: '5' },
+    body: { newAdminId: '77' },
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(received, { id: '5', userId: 42, newAdminId: '77' });
+  assert.deepEqual(res.body, { guildId: 5, left: true, newAdminId: 77 });
+
+  const adminMustTransfer = createGuildsRoute({
+    requireUser: authenticated,
+    leaveGuild: async () => {
+      throw new ConflictError('NEW_ADMIN_REQUIRED', 'Escolha o novo administrador.');
+    },
+  });
+  const conflict = await adminMustTransfer.leave({
+    method: 'POST',
+    headers: AUTH,
+    params: { id: '5' },
+    body: {},
+  });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.body.code, 'NEW_ADMIN_REQUIRED');
 });

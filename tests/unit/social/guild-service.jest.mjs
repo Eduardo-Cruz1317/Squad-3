@@ -246,6 +246,57 @@ describe('Serviço de Guildas — deleteGuild (Apagar guilda)', () => {
     expect(repository.deleteMembershipsByGuild).toHaveBeenCalledWith(10, 'tx-mock');
   });
 
+  describe('Serviço de Guildas — listGuildMembers', () => {
+    test('lista integrantes ativos com nomes públicos e função', async () => {
+      const repository = {
+        findGuildById: jest.fn().mockResolvedValue({
+          id: 12,
+          active: true,
+          closedAt: null,
+        }),
+        listActiveMembers: jest.fn().mockResolvedValue([
+          { userId: 7, role: 'admin', joinedAt: new Date(0) },
+          { userId: 8, role: 'member', joinedAt: new Date(1) },
+        ]),
+      };
+      const userDirectory = {
+        getPublicProfiles: jest.fn().mockResolvedValue(new Map([
+          [7, { id: 7, name: 'Ana Silva' }],
+          [8, { id: 8, name: 'Bruno Lima' }],
+        ])),
+      };
+      const service = createGuildService({
+        repository,
+        withTransaction: async (work) => work('tx-mock'),
+        userDirectory,
+      });
+
+      await expect(service.listGuildMembers('12', 99)).resolves.toEqual({
+        guildId: 12,
+        members: [
+          { id: 7, name: 'Ana Silva', role: 'admin', joinedAt: new Date(0) },
+          { id: 8, name: 'Bruno Lima', role: 'member', joinedAt: new Date(1) },
+        ],
+      });
+      expect(repository.findGuildById).toHaveBeenCalledWith(12, 'tx-mock');
+      expect(repository.listActiveMembers).toHaveBeenCalledWith(12, 'tx-mock');
+      expect(userDirectory.getPublicProfiles).toHaveBeenCalledWith([7, 8]);
+    });
+
+    test('recusa sessão inválida e guilda encerrada', async () => {
+      const repository = {
+        findGuildById: jest.fn().mockResolvedValue({ id: 12, active: true, closedAt: new Date() }),
+        listActiveMembers: jest.fn(),
+      };
+      const withTransaction = jest.fn(async (work) => work('tx-mock'));
+      const service = createGuildService({ repository, withTransaction });
+
+      await expect(service.listGuildMembers(12, null)).rejects.toThrow(UnauthenticatedError);
+      await expect(service.listGuildMembers(12, 99)).rejects.toThrow(GuildNotFoundError);
+      expect(repository.listActiveMembers).not.toHaveBeenCalled();
+    });
+  });
+
   test('aceita ids numéricos em string (vindos da URL)', async () => {
     const { repository, service } = buildService();
     await service.deleteGuild('10', '7');

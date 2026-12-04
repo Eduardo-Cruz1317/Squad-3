@@ -255,6 +255,34 @@ export function createGuildService({
     }
   }
 
+  /** Lista os participantes ativos para a tela de detalhes e transferência de administração. */
+  async function listGuildMembers(guildId, userId) {
+    const authenticatedUserId = parsePositiveId(userId);
+    if (authenticatedUserId === null) throw new UnauthenticatedError();
+
+    const parsed = parseGuildId(guildId);
+    if (parsed.errors) throw new ValidationError(parsed.errors);
+
+    return withTransaction(async (tx) => {
+      const guild = await repository.findGuildById(parsed.value, tx);
+      if (!guild || !guild.active || isGuildClosed(guild)) {
+        throw new GuildNotFoundError(GUILD_MESSAGES.GUILD_NOT_FOUND_OR_CLOSED);
+      }
+
+      const members = await repository.listActiveMembers(parsed.value, tx);
+      const profiles = await userDirectory.getPublicProfiles(members.map((member) => member.userId));
+      return {
+        guildId: parsed.value,
+        members: members.map((member) => ({
+          id: member.userId,
+          name: profiles.get(member.userId)?.name ?? 'Usuário',
+          role: member.role,
+          joinedAt: member.joinedAt,
+        })),
+      };
+    });
+  }
+
   /** Detalhes públicos da guilda; conteúdo do feed é retornado apenas a membros ATIVOS. */
   async function getGuildDetails(guildId, userId = null) {
     const parsedGuildId = parseGuildId(guildId);
@@ -348,6 +376,7 @@ export function createGuildService({
     listMyGuilds,
     joinGuild,
     leaveGuild,
+    listGuildMembers,
     deleteGuild,
     getGuildDetails,
   };
@@ -363,6 +392,7 @@ export const listGuildCategories = defaultService.listGuildCategories;
 export const listAvailableGuilds = defaultService.listAvailableGuilds;
 export const joinGuild = defaultService.joinGuild;
 export const leaveGuild = defaultService.leaveGuild;
+export const listGuildMembers = defaultService.listGuildMembers;
 export const listMyGuilds = defaultService.listMyGuilds;
 export const deleteGuild = defaultService.deleteGuild;
 export const getGuildDetails = defaultService.getGuildDetails;

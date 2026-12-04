@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './http';
+import { apiDelete, apiGet, apiPost } from './http';
 import { initialsFromName } from './user';
 
 /** Tamanho da página de Explorar (o backend aceita no máximo 20). */
@@ -81,4 +81,22 @@ export function getGuildDetails(guildId) {
 /** POST /api/v1/guilds/:id/members: ingressa na guilda usando a sessão atual. */
 export function joinGuild(guildId) {
   return apiPost(`/api/v1/guilds/${encodeURIComponent(guildId)}/members`, {});
+}
+
+/** GET /api/v1/guilds/:id/members: lista os participantes ativos. */
+export async function getGuildMembers(guildId) {
+  const data = await apiGet(`/api/v1/guilds/${encodeURIComponent(guildId)}/members`);
+  return data.members;
+}
+
+/** POST /api/v1/guilds/:id/leave: sai e, para admin, transfere antes a administração. */
+export function leaveGuild(guildId, newAdminId) {
+  return apiPost(`/api/v1/guilds/${encodeURIComponent(guildId)}/leave`, {
+    ...(newAdminId ? { newAdminId } : {}),
+  });
+}
+
+/** DELETE /api/v1/guilds/:id: encerra a guilda (somente para admin). */
+export function deleteGuild(guildId) {
+  return apiDelete(`/api/v1/guilds/${encodeURIComponent(guildId)}`);
 }
