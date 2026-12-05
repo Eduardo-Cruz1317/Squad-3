@@ -12,7 +12,6 @@ import { createGuild, fetchCategories } from '@/services/guilds';
 import styles from './CreateGuildModal.module.css';
 
 const DESCRIPTION_MAX = 200;
-const CREATED_GUILD_KEY = 'questify_created_guild';
 
 const MESSAGES = {
   name: 'O nome da guilda deve ter entre 3 e 30 caracteres.',
@@ -25,8 +24,10 @@ const MESSAGES = {
 /**
  * Modal "Criar guilda" (58:1150; estados 267:2, 271:20, 271:173; mobile 272:2).
  * Integra com a API real: GET /api/v1/guild-categories e POST /api/v1/guilds.
+ * Ao criar, chama `onCreated(guilda)` — com `categoryName` preenchido — e quem
+ * abriu o modal decide o que fazer (Explorar insere a guilda no topo da lista).
  */
-export default function CreateGuildModal({ open, onClose }) {
+export default function CreateGuildModal({ open, onClose, onCreated }) {
   const router = useRouter();
   const nameRef = useRef(null);
   const categoryRef = useRef(null);
@@ -97,14 +98,15 @@ export default function CreateGuildModal({ open, onClose }) {
 
     setSubmitting(true);
     try {
-      // A descrição fica só na interface: o backend ainda não aceita o campo.
-      const guild = await createGuild({ name: normalizeGuildName(name), categoryId });
+      const guild = await createGuild({
+        name: normalizeGuildName(name),
+        categoryId,
+        description: description.trim(),
+      });
       const category = categories.find((option) => String(option.id) === String(categoryId));
-      window.sessionStorage.setItem(
-        CREATED_GUILD_KEY,
-        JSON.stringify({ ...guild, categoryName: category?.name }),
-      );
-      router.push(`/guilds/${encodeURIComponent(guild.id)}`);
+      const created = { ...guild, categoryName: category?.name };
+      setSubmitting(false);
+      onCreated(created);
     } catch (error) {
       setSubmitting(false);
       if (error.status === 401) {
@@ -152,15 +154,18 @@ export default function CreateGuildModal({ open, onClose }) {
             className={`${styles.control} ${errors.name ? styles.invalid : ''}`}
             type="text"
             value={name}
-            maxLength={120}
             autoComplete="off"
             placeholder="Ex.: Cálculo I — Turma B"
             disabled={submitting}
             aria-invalid={errors.name ? true : undefined}
             aria-describedby={describedBy('name')}
             onChange={(event) => {
-              setName(event.target.value);
-              setErrors((current) => ({ ...current, name: undefined }));
+              const nextName = event.target.value;
+              setName(nextName);
+              setErrors((current) => ({
+                ...current,
+                name: nextName && !isValidGuildName(nextName) ? MESSAGES.name : undefined,
+              }));
             }}
           />
           <FieldError id="criar-guilda-name-erro">{errors.name}</FieldError>
@@ -194,7 +199,6 @@ export default function CreateGuildModal({ open, onClose }) {
 
         <div className={styles.field}>
           <label htmlFor="criar-guilda-descricao" className={styles.label}>Descrição (opcional)</label>
-          {/* TODO(api): enviar a descrição quando POST /api/v1/guilds aceitar o campo. */}
           <textarea
             id="criar-guilda-descricao"
             className={`${styles.control} ${styles.textarea}`}

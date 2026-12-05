@@ -4,6 +4,11 @@
   "cleanUrls": true,
   "redirects": [
     {
+      "source": "/guilds/:id",
+      "destination": "/guilds?guildId=:id",
+      "permanent": false
+    },
+    {
       "source": "/index.html",
       "destination": "/login",
       "permanent": false
@@ -32,12 +37,28 @@
       "destination": "/api/v1/quests?rota=validacoes"
     },
     {
+      "source": "/api/v1/feed",
+      "destination": "/api/v1/guilds?rota=feed"
+    },
+    {
+      "source": "/api/v1/feed/posts",
+      "destination": "/api/v1/guilds?rota=feed-posts"
+    },
+    {
       "source": "/api/v1/quests/:id/concluir",
       "destination": "/api/v1/quests?rota=concluir&id=:id"
     },
     {
-      "source": "/guilds/:id",
-      "destination": "/guilds/_.html"
+      "source": "/api/v1/guilds/:id/members",
+      "destination": "/api/v1/guilds?rota=join&id=:id"
+    },
+    {
+      "source": "/api/v1/guilds/:id/leave",
+      "destination": "/api/v1/guilds?rota=leave&id=:id"
+    },
+    {
+      "source": "/api/v1/guilds/:id",
+      "destination": "/api/v1/guilds?rota=guild&id=:id"
     }
   ]
 }
