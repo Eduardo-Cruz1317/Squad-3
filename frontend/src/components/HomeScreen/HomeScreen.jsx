@@ -18,6 +18,7 @@ import { getFeed, mergeNewItems, publishPost } from '@/services/feed';
 import { listMyGuilds } from '@/services/guilds';
 import { listQuests } from '@/services/quests';
 import { getProgress } from '@/services/user';
+import { applyQuestCompletion, prependActivity, replaceActivity } from '@/lib/dashboard-state.mjs';
 import styles from './HomeScreen.module.css';
 
 const replaceById = (list, updated) => list.map((item) => (item.id === updated.id ? updated : item));
@@ -114,6 +115,7 @@ export default function HomeScreen() {
     try {
       const result = await getFeed();
       setFeed({ status: 'ready', ...result });
+      setData((current) => (current ? { ...current, activities: result.items } : current));
     } catch {
       setFeed((current) => ({ ...current, status: 'error' }));
     }
@@ -128,7 +130,7 @@ export default function HomeScreen() {
         listQuests(),
         listMyGuilds(),
       ]);
-      setData({ progress, quests, guilds });
+      setData({ progress, quests, guilds, activities: [] });
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -168,20 +170,17 @@ export default function HomeScreen() {
   const pullState = usePullToRefresh(refreshFeed, { enabled: isTouch && feed.status === 'ready' });
 
   async function handlePublish(text) {
-    const post = await publishPost({ text });
+    const author = { name: user?.name ?? 'Você', initials: user?.initials ?? '', tone: 'primary' };
+    const post = await publishPost({ text, author });
     setFeed((current) => ({ ...current, items: mergeNewItems(current.items, [post]).items }));
+    setData((current) => prependActivity(current, post));
   }
 
-  const updateQuest = (quest, result) => setData((current) => ({
-    ...current,
-    quests: replaceById(current.quests, quest),
-    // A resposta da API já traz os totais persistidos após a conclusão.
-    ...(Number.isFinite(result?.totalXp) && Number.isFinite(result?.level)
-      ? { progress: { xp: result.totalXp, level: result.level } }
-      : {}),
-  }));
-  const updateActivity = (item) =>
+  const updateQuest = (quest, result) => setData((current) => applyQuestCompletion(current, quest, result));
+  const updateActivity = (item) => {
     setFeed((current) => ({ ...current, items: replaceById(current.items, item) }));
+    setData((current) => replaceActivity(current, item));
+  };
 
   return (
     <>

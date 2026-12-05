@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import { ApiError, listCompletedQuests } from '@/components/NovaQuest/api';
+import { filterCompletedQuests } from '../../../../../src/business/domain/learning/progress-policy.js';
 
 const FORMATO_DATA = new Intl.DateTimeFormat('pt-BR', {
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
@@ -26,15 +27,7 @@ export default function Page() {
     setPerfilCarregado(true);
   }, []);
 
-  const agora = new Date();
-  const inicioPeriodo = new Date(agora);
-  inicioPeriodo.setHours(0, 0, 0, 0);
-  if (periodo === 'semanal') {
-    inicioPeriodo.setDate(inicioPeriodo.getDate() - ((inicioPeriodo.getDay() + 6) % 7));
-  } else if (periodo === 'mensal') {
-    inicioPeriodo.setDate(1);
-  }
-  const questsFiltradas = periodo === 'todos' ? quests : quests.filter((quest) => new Date(quest.completedAt) >= inicioPeriodo);
+  const questsFiltradas = filterCompletedQuests(quests, periodo);
 
   useEffect(() => {
     if (!perfilCarregado) return;
