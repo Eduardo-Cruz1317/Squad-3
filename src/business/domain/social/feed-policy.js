@@ -14,6 +14,7 @@ export const FEED_ERROR_CODES = Object.freeze({
 
 export const FEED_MESSAGES = Object.freeze({
   SINCE_INVALID: 'O parâmetro since deve ser uma data ISO 8601 com fuso horário (ex.: 2026-11-30T12:00:00.000Z).',
+  BEFORE_ID_INVALID: 'O parâmetro beforeId deve ser um identificador positivo.',
   CONTENT_REQUIRED: 'Escreva algo antes de publicar.',
   CONTENT_TOO_LONG: `A publicação deve ter no máximo ${POST_CONTENT_MAX_LENGTH} caracteres.`,
   GUILD_INVALID: 'Guilda inválida.',

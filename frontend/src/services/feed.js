@@ -49,16 +49,21 @@ function toRecommendations(recommendations) {
 /**
  * GET /api/v1/feed (API real): publicações do usuário, de quem ele segue e das guildas
  * dele, da mais recente para a mais antiga. Com `since` (o `serverTime` da última
- * consulta), traz só as novidades. Retorna `{ items, recommendations, serverTime }`;
+ * consulta), traz só as novidades. `beforeId` pagina publicações mais antigas, usando
+ * o último item já exibido como cursor. Retorna `{ items, recommendations, serverTime, hasMore }`;
  * `recommendations` só vem no feed vazio (usuário novo).
  */
-export async function getFeed({ since } = {}) {
-  const query = since ? `?${new URLSearchParams({ since })}` : '';
+export async function getFeed({ since, beforeId } = {}) {
+  const params = new URLSearchParams();
+  if (since) params.set('since', since);
+  if (beforeId) params.set('beforeId', beforeId);
+  const query = params.size > 0 ? `?${params}` : '';
   const data = await apiGet(`/api/v1/feed${query}`);
   return {
     items: (data.items ?? []).map(toActivity),
     recommendations: toRecommendations(data.recommendations),
     serverTime: data.serverTime ?? null,
+    hasMore: data.hasMore ?? false,
   };
 }
 

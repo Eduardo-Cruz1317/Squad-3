@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Avatar from '@/components/Avatar/Avatar';
 import Button from '@/components/Button/Button';
 import FeedRecommendations from '@/components/FeedRecommendations/FeedRecommendations';
@@ -195,10 +195,31 @@ function PostCard({ item, onChange }) {
  * - `notice`: resultado da última atualização, anunciado ao leitor de tela.
  * - `recommendations`: no feed vazio (usuário novo) mostra "Pessoas para seguir" e "Guildas em alta".
  */
-export default function ActivityFeed({ items, onItemChange, onRefresh, refreshing = false, notice = '', recommendations = null }) {
+export default function ActivityFeed({
+  items,
+  onItemChange,
+  onRefresh,
+  refreshing = false,
+  notice = '',
+  recommendations = null,
+  hasMore = false,
+  loadingMore = false,
+  loadMoreError = false,
+  onLoadMore,
+}) {
   const [filter, setFilter] = useState('all');
+  const loadMoreRef = useRef(null);
   const active = FILTERS.find((option) => option.id === filter) ?? FILTERS[0];
   const visible = items.filter(active.matches);
+
+  useEffect(() => {
+    if (!hasMore || loadingMore || loadMoreError || !onLoadMore || !loadMoreRef.current) return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) onLoadMore();
+    }, { rootMargin: '200px' });
+    observer.observe(loadMoreRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore, loadMoreError, onLoadMore]);
 
   return (
     <section className={styles.feed} aria-labelledby="atividades-titulo">
@@ -247,6 +268,21 @@ export default function ActivityFeed({ items, onItemChange, onRefresh, refreshin
             </li>
           ))}
         </ul>
+      )}
+
+      {items.length > 0 && hasMore && (
+        <div className={styles.pagination} aria-live="polite">
+          {loadingMore && <p className={styles.paginationStatus}>Carregando mais atividades...</p>}
+          {loadMoreError && (
+            <button type="button" className={styles.loadMoreRetry} onClick={onLoadMore}>
+              Falha na conexão, tentar novamente
+            </button>
+          )}
+          {!loadingMore && !loadMoreError && <div ref={loadMoreRef} className={styles.loadMoreSentinel} aria-hidden="true" />}
+        </div>
+      )}
+      {items.length > 0 && !hasMore && (
+        <p className={styles.endOfFeed} role="status">Você já viu todas as novidades por aqui!</p>
       )}
     </section>
   );

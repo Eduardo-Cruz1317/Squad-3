@@ -23,7 +23,7 @@ import styles from './HomeScreen.module.css';
 
 const replaceById = (list, updated) => list.map((item) => (item.id === updated.id ? updated : item));
 
-const INITIAL_FEED = { status: 'loading', items: [], recommendations: null, serverTime: null };
+const INITIAL_FEED = { status: 'loading', items: [], recommendations: null, serverTime: null, hasMore: false };
 
 function newPostsNotice(count) {
   if (count === 0) return 'Nenhuma publicação nova.';
@@ -99,9 +99,12 @@ export default function HomeScreen() {
   const [data, setData] = useState(null);
   const [feed, setFeed] = useState(INITIAL_FEED);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const [feedNotice, setFeedNotice] = useState('');
   const feedRef = useRef(feed);
   const refreshingRef = useRef(false);
+  const loadingMoreRef = useRef(false);
   const isTouch = useMediaQuery('(pointer: coarse)', false);
 
   useEffect(() => {
@@ -164,6 +167,34 @@ export default function HomeScreen() {
     } finally {
       refreshingRef.current = false;
       setRefreshing(false);
+    }
+  }, []);
+
+  const loadMoreFeed = useCallback(async () => {
+    const current = feedRef.current;
+    if (loadingMoreRef.current || current.status !== 'ready' || !current.hasMore || current.items.length === 0) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    try {
+      const result = await getFeed({ beforeId: current.items[current.items.length - 1].id });
+      setFeed((latest) => {
+        const known = new Set(latest.items.map((item) => item.id));
+        const olderItems = result.items.filter((item) => !known.has(item.id));
+        return {
+          ...latest,
+          items: [...latest.items, ...olderItems],
+          hasMore: result.hasMore,
+        };
+      });
+      setData((latest) => latest
+        ? { ...latest, activities: [...latest.activities, ...result.items] }
+        : latest);
+    } catch {
+      setLoadMoreError(true);
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
     }
   }, []);
 
@@ -247,6 +278,10 @@ export default function HomeScreen() {
                 onRefresh={refreshFeed}
                 refreshing={refreshing}
                 notice={feedNotice}
+                hasMore={feed.hasMore}
+                loadingMore={loadingMore}
+                loadMoreError={loadMoreError}
+                onLoadMore={loadMoreFeed}
               />
             )}
           </div>

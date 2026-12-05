@@ -27,7 +27,9 @@ async function mockHomeApis(page, feedHandler) {
     if (url.pathname === '/api/v1/feed') {
       const params = Object.fromEntries(url.searchParams);
       feedRequests.push(params);
-      return reply(feedHandler(params));
+      const body = feedHandler(params);
+      if (body === 'offline') return route.abort('failed');
+      return reply(body);
     }
     if (url.pathname === '/api/v1/users/me') {
       return reply({ id: 1, name: 'Ana Souza', email: 'ana@example.com', createdAt: '2026-11-01T00:00:00.000Z' });
@@ -131,6 +133,69 @@ test.describe('Feed de atividades', () => {
     await expect(page.getByRole('status').filter({ hasText: 'publicaç' })).toHaveText('Nenhuma publicação nova.');
     expect(feedRequests.at(-1)).toEqual({ since: '2026-11-30T15:20:00.000Z' });
     await expect(feedItems(page)).toHaveCount(4);
+  });
+
+  test('carrega publicações mais antigas ao rolar e informa quando o feed termina', async ({ page }) => {
+    const feedRequests = await mockHomeApis(page, (params) => {
+      if (!params.beforeId) {
+        return {
+          items: [post(2, 'Bruno Lima', '2026-11-30T12:00:00.000Z', 'Post mais recente')],
+          recommendations: null,
+          serverTime: '2026-11-30T15:00:00.000Z',
+          hasMore: true,
+        };
+      }
+      return {
+        items: [post(1, 'Diego Reis', '2026-11-30T10:00:00.000Z', 'Post mais antigo')],
+        recommendations: null,
+        serverTime: '2026-11-30T15:00:00.000Z',
+        hasMore: false,
+      };
+    });
+
+    await page.goto('/');
+    await expect(feedItems(page)).toHaveCount(1);
+    await feedItems(page).first().scrollIntoViewIfNeeded();
+
+    await expect(feedItems(page)).toHaveCount(2);
+    await expect(feedItems(page).getByText(/^Post /)).toHaveText(['Post mais recente', 'Post mais antigo']);
+    await expect(page.getByRole('status').filter({ hasText: 'Você já viu todas as novidades por aqui!' }))
+      .toHaveText('Você já viu todas as novidades por aqui!');
+    expect(feedRequests).toContainEqual({ beforeId: '2' });
+  });
+
+  test('oferece uma tentativa discreta após falha ao buscar mais atividades', async ({ page }) => {
+    let olderPageAttempts = 0;
+    await mockHomeApis(page, (params) => {
+      if (!params.beforeId) {
+        return {
+          items: [post(2, 'Bruno Lima', '2026-11-30T12:00:00.000Z', 'Post mais recente')],
+          recommendations: null,
+          serverTime: '2026-11-30T15:00:00.000Z',
+          hasMore: true,
+        };
+      }
+      olderPageAttempts += 1;
+      if (olderPageAttempts === 1) return 'offline';
+      return {
+        items: [post(1, 'Diego Reis', '2026-11-30T10:00:00.000Z', 'Post mais antigo')],
+        recommendations: null,
+        serverTime: '2026-11-30T15:00:00.000Z',
+        hasMore: false,
+      };
+    });
+
+    await page.goto('/');
+    await expect(feedItems(page)).toHaveCount(1);
+    await feedItems(page).first().scrollIntoViewIfNeeded();
+
+    const retry = page.getByRole('button', { name: 'Falha na conexão, tentar novamente' });
+    await expect(retry).toBeVisible();
+    await retry.click();
+    await expect(feedItems(page)).toHaveCount(2);
+    await expect(page.getByRole('status').filter({ hasText: 'Você já viu todas as novidades por aqui!' }))
+      .toHaveText('Você já viu todas as novidades por aqui!');
+    expect(olderPageAttempts).toBe(2);
   });
 
   test('publica pelo compositor e coloca o post no topo do feed', async ({ page }) => {
