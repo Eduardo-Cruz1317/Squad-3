@@ -34,8 +34,30 @@ export function SessionProvider({ children }) {
     router.replace('/login');
   }, [router]);
 
-  const value = useMemo(() => ({ user, progress, logout }), [user, progress, logout]);
+  /**
+   * Atualiza o XP/nível mostrado nos menus sem recarregar a página (ex.: depois de concluir uma quest).
+   * Recebe { xp, level }; ignora valores inválidos.
+   */
+  const updateProgress = useCallback((next) => {
+    if (!Number.isFinite(next?.xp) || !Number.isFinite(next?.level)) return;
+    setProgress({ xp: next.xp, level: next.level });
+  }, []);
+
+  /** Troca os dados da pessoa logada nos menus (ex.: depois de editar o perfil). */
+  const updateUser = useCallback((next) => {
+    if (next && typeof next === 'object') setUser(next);
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, progress, logout, updateProgress, updateUser }),
+    [user, progress, logout, updateProgress, updateUser],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+/** Como useSession, mas devolve null fora do <SessionProvider> (componentes usados em mais de um lugar). */
+export function useOptionalSession() {
+  return useContext(SessionContext);
 }
 
 export function useSession() {

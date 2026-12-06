@@ -94,7 +94,7 @@ function HomeSkeleton() {
  * topo, feed à esquerda e "Suas guildas" na coluna lateral de 380px.
  */
 export default function HomeScreen() {
-  const { user } = useSession();
+  const { user, updateProgress } = useSession();
   const [status, setStatus] = useState('loading');
   const [data, setData] = useState(null);
   const [feed, setFeed] = useState(INITIAL_FEED);
@@ -207,7 +207,11 @@ export default function HomeScreen() {
     setData((current) => prependActivity(current, post));
   }
 
-  const updateQuest = (quest, result) => setData((current) => applyQuestCompletion(current, quest, result));
+  const updateQuest = (quest, result) => {
+    setData((current) => applyQuestCompletion(current, quest, result));
+    // O menu da conta (Nível · XP) também muda na hora.
+    updateProgress({ xp: result?.totalXp, level: result?.level });
+  };
   const updateActivity = (item) => {
     setFeed((current) => ({ ...current, items: replaceById(current.items, item) }));
     setData((current) => replaceActivity(current, item));

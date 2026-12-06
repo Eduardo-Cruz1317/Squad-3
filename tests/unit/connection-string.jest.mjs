@@ -10,8 +10,18 @@ const INTEGRACAO = 'postgres://postgres.ref:nova@aws-0-sa-east-1.pooler.supabase
 const MANUAL = 'postgres://postgres.ref:antiga@aws-0-sa-east-1.pooler.supabase.com:6543/postgres';
 
 describe('resolveConnectionString', () => {
-  test('a da integração da Vercel (POSTGRES_URL) vence a preenchida à mão, sem a query string', () => {
-    expect(resolveConnectionString({ POSTGRES_URL: INTEGRACAO, SUPABASE_DB_URL: MANUAL }))
+  test('NA VERCEL a da integração (POSTGRES_URL) vence a preenchida à mão, sem a query string', () => {
+    expect(resolveConnectionString({ VERCEL: '1', POSTGRES_URL: INTEGRACAO, SUPABASE_DB_URL: MANUAL }))
+      .toBe('postgres://postgres.ref:nova@aws-0-sa-east-1.pooler.supabase.com:6543/postgres');
+  });
+
+  test('FORA da Vercel a SUPABASE_DB_URL vence: testes que trocam só ela nunca vão para a produção', () => {
+    const teste = 'postgres://postgres@127.0.0.1:5434/postgres';
+    expect(resolveConnectionString({ POSTGRES_URL: INTEGRACAO, SUPABASE_DB_URL: teste })).toBe(teste);
+  });
+
+  test('fora da Vercel, só com POSTGRES_URL (ex.: vercel env pull), ela ainda é usada', () => {
+    expect(resolveConnectionString({ POSTGRES_URL: INTEGRACAO }))
       .toBe('postgres://postgres.ref:nova@aws-0-sa-east-1.pooler.supabase.com:6543/postgres');
   });
 
@@ -27,7 +37,7 @@ describe('resolveConnectionString', () => {
 
   test('senha com caracteres especiais continua codificada', () => {
     const url = 'postgres://postgres.ref:a%40b%23c@host.supabase.com:6543/postgres?sslmode=require';
-    expect(resolveConnectionString({ POSTGRES_URL: url })).toBe('postgres://postgres.ref:a%40b%23c@host.supabase.com:6543/postgres');
+    expect(resolveConnectionString({ VERCEL: '1', POSTGRES_URL: url })).toBe('postgres://postgres.ref:a%40b%23c@host.supabase.com:6543/postgres');
   });
 
   test('nenhuma variável -> null; a mensagem mantém o prefixo que as rotas das outras squads procuram', () => {

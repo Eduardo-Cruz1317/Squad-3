@@ -1,4 +1,5 @@
 .avatar {
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -26,3 +27,6 @@
 /* Borda que separa avatares sobrepostos (cor do fundo do card). */
 .ring-white { border: 2px solid var(--color-white); }
 .ring-primary { border: 2px solid var(--color-primary); }
+
+/* Foto de perfil no lugar das iniciais. */
+.photo { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; display: block; }
