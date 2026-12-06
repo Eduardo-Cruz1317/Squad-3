@@ -176,7 +176,7 @@ function createCurrentUserHandler({
           return json(res, 409, { code: 'EMAIL_IN_USE', message: 'Este e-mail já está em uso.', fields: { email: 'Este e-mail já está em uso.' } });
         }
         if (error.code === '42703' && 'image' in changes) {
-          return json(res, 503, { code: 'PROFILE_IMAGE_UNAVAILABLE', message: 'A foto ainda não pode ser salva: falta aplicar a migração 009 no banco.' });
+          return json(res, 503, { code: 'PROFILE_IMAGE_UNAVAILABLE', message: 'A foto ainda não pode ser salva: falta aplicar a migração 012 no banco.' });
         }
         throw error;
       }
