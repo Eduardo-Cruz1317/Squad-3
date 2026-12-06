@@ -46,6 +46,15 @@ export async function apiPost(path, payload, { authenticated = true } = {}) {
   return readApiResponse(response);
 }
 
+export async function apiPatch(path, payload) {
+  const response = await fetch(path, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return readApiResponse(response);
+}
+
 export async function apiDelete(path) {
   const response = await fetch(path, { method: 'DELETE', headers: authHeaders() });
   if (response.status === 204) return undefined;

@@ -11,15 +11,16 @@ const TONES = {
 
 /**
  * Avatar com iniciais. Tamanhos do Figma: xs 26, sm 28, md 36, lg 40, xl 44.
- * `label` torna o avatar legível por leitor de tela; sem ele, é decorativo.
+ * `src`: foto de perfil (no lugar das iniciais). `label` torna o avatar legível por leitor de tela;
+ * sem ele, é decorativo.
  */
-export default function Avatar({ initials, size = 'md', tone = 'primary', ring, label, className = '' }) {
+export default function Avatar({ initials, src, size = 'md', tone = 'primary', ring, label, className = '' }) {
   const classes = [styles.avatar, SIZES[size], TONES[tone], ring && styles[`ring-${ring}`], className]
     .filter(Boolean)
     .join(' ');
   return (
     <span className={classes} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
-      {initials}
+      {src ? <img className={styles.photo} src={src} alt="" /> : initials}
     </span>
   );
 }

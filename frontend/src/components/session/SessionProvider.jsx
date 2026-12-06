@@ -43,7 +43,15 @@ export function SessionProvider({ children }) {
     setProgress({ xp: next.xp, level: next.level });
   }, []);
 
-  const value = useMemo(() => ({ user, progress, logout, updateProgress }), [user, progress, logout, updateProgress]);
+  /** Troca os dados da pessoa logada nos menus (ex.: depois de editar o perfil). */
+  const updateUser = useCallback((next) => {
+    if (next && typeof next === 'object') setUser(next);
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, progress, logout, updateProgress, updateUser }),
+    [user, progress, logout, updateProgress, updateUser],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

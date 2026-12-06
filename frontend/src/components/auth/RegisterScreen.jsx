@@ -49,8 +49,8 @@ export default function RegisterScreen() {
       return;
     }
     setPhotoUrl(URL.createObjectURL(file));
-    // A API de cadastro (Squad 1) ainda não recebe foto: só mostramos a prévia.
-    setPhotoNote('A foto ainda não é salva no cadastro.');
+    // A API de cadastro não recebe foto: ela é salva depois, em Meu perfil.
+    setPhotoNote('Depois de entrar, salve a foto em Meu perfil.');
   }
 
   async function handleSubmit(event) {

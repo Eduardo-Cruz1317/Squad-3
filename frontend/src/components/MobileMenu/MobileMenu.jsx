@@ -71,7 +71,7 @@ export default function MobileMenu({ open, onClose }) {
 
       <div className={styles.panel}>
         <div className={styles.userHeader}>
-          <Avatar initials={user?.initials ?? ''} size="xl" />
+          <Avatar initials={user?.initials ?? ''} src={user?.image} size="xl" />
           <div className={styles.userData}>
             <p className={styles.userName}>{user?.name ?? ''}</p>
             <p className={styles.userMeta}>{formatLevelSummary(progress)}</p>
