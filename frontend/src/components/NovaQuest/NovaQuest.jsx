@@ -47,6 +47,7 @@ function Icone({ d, tamanho = 20 }) {
 
 const ICONES = {
   calendario: ['M8 2v4', 'M16 2v4', 'M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M3 10h18'],
+  cadeado: ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z'],
 };
 
 function Campo({ id, rotulo, erro, children }) {
@@ -55,6 +56,34 @@ function Campo({ id, rotulo, erro, children }) {
       <label htmlFor={id}>{rotulo}</label>
       {children}
       <FieldError id={`${id}-erro`}>{erro}</FieldError>
+    </div>
+  );
+}
+
+/**
+ * Campo que o aluno NÃO edita: o valor vem do modelo escolhido (categoria, dificuldade e XP).
+ * Visual de "somente leitura" (fundo cinza, cadeado, selo) para não parecer um campo editável.
+ */
+function CampoDoModelo({ id, rotulo, valor }) {
+  return (
+    <div className={styles.field}>
+      <label htmlFor={id} className={styles.lockedLabel}>
+        {rotulo}
+        <span className={styles.lockedBadge}>Definido pelo modelo</span>
+      </label>
+      <span className={styles.locked}>
+        <input
+          id={id}
+          type="text"
+          readOnly
+          tabIndex={-1}
+          aria-readonly="true"
+          aria-describedby="campos-do-modelo"
+          placeholder="Escolha um modelo"
+          value={valor}
+        />
+        <Icone d={ICONES.cadeado} tamanho={16} />
+      </span>
     </div>
   );
 }
@@ -216,18 +245,19 @@ export default function NovaQuest() {
               </Campo>
               {falhaCarga && <div className={`${styles.message} ${styles.erro}`} role="alert">{falhaCarga}</div>}
 
+              <p id="campos-do-modelo" className={styles.lockedNote}>
+                Categoria, dificuldade e recompensa vêm do modelo escolhido e não podem ser alteradas.
+              </p>
               <div className={styles.fieldPair}>
-                <Campo id="category" rotulo="Categoria">
-                  <input id="category" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? modelo.category.name : ''} />
-                </Campo>
-                <Campo id="difficulty" rotulo="Dificuldade">
-                  <input id="difficulty" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? DIFICULDADES[modelo.difficulty] || modelo.difficulty : ''} />
-                </Campo>
+                <CampoDoModelo id="category" rotulo="Categoria" valor={modelo ? modelo.category.name : ''} />
+                <CampoDoModelo
+                  id="difficulty"
+                  rotulo="Dificuldade"
+                  valor={modelo ? DIFICULDADES[modelo.difficulty] || modelo.difficulty : ''}
+                />
               </div>
 
-              <Campo id="xp" rotulo="Recompensa (XP)">
-                <input id="xp" type="text" readOnly placeholder="Definida pelo modelo" value={modelo ? `${modelo.xp} XP` : ''} />
-              </Campo>
+              <CampoDoModelo id="xp" rotulo="Recompensa (XP)" valor={modelo ? `${modelo.xp} XP` : ''} />
 
               <Campo id="title" rotulo="Título" erro={erros.title}>
                 <input

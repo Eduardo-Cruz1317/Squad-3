@@ -8,6 +8,7 @@ import {
   ApiError, completeQuest, listPendingValidations, listQuestTemplates, listQuests,
 } from '@/components/NovaQuest/api';
 import { DIFICULDADES, MODO_DEMONSTRACAO } from '@/components/NovaQuest/config';
+import { useOptionalSession } from '@/components/session/SessionProvider';
 import styles from './MinhasQuests.module.css';
 
 // Squad 2 — "Minhas quests": lista as quests pendentes no prazo, filtra por categoria
@@ -48,6 +49,8 @@ function mensagemDeErro(erro) {
 }
 
 function CartaoQuest({ quest, onConcluida }) {
+  // XP/nível do menu da conta atualizados na hora ao concluir (sem recarregar a página).
+  const session = useOptionalSession();
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(null);
   const [erro, setErro] = useState('');
@@ -69,6 +72,7 @@ function CartaoQuest({ quest, onConcluida }) {
     try {
       const dados = await completeQuest(quest.id);
       setResultado(dados);
+      session?.updateProgress({ xp: dados.totalXp, level: dados.level });
       onConcluida(quest.id);
     } catch (e) {
       setErro(mensagemDeErro(e));

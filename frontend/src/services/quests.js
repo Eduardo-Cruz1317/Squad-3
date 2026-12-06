@@ -47,5 +47,6 @@ export async function listQuests() {
 export async function completeQuest(id) {
   if (MODO_DEMONSTRACAO) return mockResponse({ id, status: 'completed', demo: true }, 300);
   const resultado = await completeQuestApi(id);
-  return { id, status: 'completed', xpAwarded: resultado.xpAwarded, level: resultado.level };
+  // totalXp + level: a Início e o menu da conta atualizam o XP na hora, sem recarregar a página.
+  return { id, status: 'completed', xpAwarded: resultado.xpAwarded, totalXp: resultado.totalXp, level: resultado.level };
 }
