@@ -100,7 +100,7 @@ export default function AccountMenu() {
         onClick={() => setOpen((value) => !value)}
         onKeyDown={handleButtonKeyDown}
       >
-        <Avatar initials={user?.initials ?? ''} size="md" />
+        <Avatar initials={user?.initials ?? ''} src={user?.image} size="md" />
         <span className={styles.name}>{name}</span>
         <span className="visually-hidden">— menu da conta</span>
         <ChevronDownIcon className={`${styles.chevron} ${open ? styles.chevronOpen : ''}`} />
@@ -109,7 +109,7 @@ export default function AccountMenu() {
       {open && (
         <div ref={popupRef} className={styles.popup} onKeyDown={handleMenuKeyDown}>
           <div className={styles.userHeader}>
-            <Avatar initials={user?.initials ?? ''} size="lg" />
+            <Avatar initials={user?.initials ?? ''} src={user?.image} size="lg" />
             <div className={styles.userData}>
               <p className={styles.userName}>{name}</p>
               <p className={styles.userMeta}>{formatLevelSummary(progress)}</p>

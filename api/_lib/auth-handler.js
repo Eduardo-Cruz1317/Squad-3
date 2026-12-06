@@ -122,3 +122,7 @@ module.exports = function createAuthHandler(action) {
     }
   };
 };
+
+// Usados também pela edição de perfil (api/v1/users/me.js) para trocar a senha.
+module.exports.passwordHash = passwordHash;
+module.exports.verifyPassword = verifyPassword;

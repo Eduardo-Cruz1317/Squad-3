@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34" fill="none">
+  <!-- Logo do Questify (mesma geometria do LogoMark em components/icons): ícone da aba do navegador. -->
+  <path d="M26.5625 0H7.4375C3.32988 0 0 3.32988 0 7.4375V26.5625C0 30.6701 3.32988 34 7.4375 34H26.5625C30.6701 34 34 30.6701 34 26.5625V7.4375C34 3.32988 30.6701 0 26.5625 0Z" fill="#1D5FC4"/>
+  <path d="M23.375 15.9375C23.375 20.0451 20.0451 23.375 15.9375 23.375C11.8299 23.375 8.5 20.0451 8.5 15.9375C8.5 11.8299 11.8299 8.5 15.9375 8.5C20.0451 8.5 23.375 11.8299 23.375 15.9375Z" stroke="#FFFFFF" stroke-width="3"/>
+  <path d="M20.7188 20.7188L26.0312 26.0312" stroke="#F2B33D" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
