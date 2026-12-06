@@ -7,7 +7,7 @@
 --   * quests.validated_by / validated_at / validation_note: quem decidiu, quando e o motivo
 --     (obrigatório ao recusar).
 -- Não apaga nem altera dados existentes. Idempotente: pode ser reaplicada.
--- Espelhada em supabase/migrations/20261130000200_quest_validation.sql.
+-- Espelhada em supabase/migrations/20261130000250_quest_validation.sql.
 -- As regras (quem pode validar, o que bloqueia a conclusão) moram em
 -- src/business/domain/quests/validation-policy.js.
 -- =====================================================================
