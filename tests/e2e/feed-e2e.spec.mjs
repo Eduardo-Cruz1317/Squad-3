@@ -224,4 +224,45 @@ test.describe('Feed de atividades', () => {
     await expect(feedItems(page).first()).toContainText('Terminei a lista 3!');
     expect(requestData).toEqual({ method: 'POST', body: { content: 'Terminei a lista 3!' } });
   });
+
+  test('mantém o rascunho após erro ao publicar e permite tentar novamente', async ({ page }) => {
+    await mockHomeApis(page, () => ({
+      items: [],
+      recommendations: null,
+      serverTime: '2026-11-30T15:00:00.000Z',
+    }));
+    let attempts = 0;
+    await page.route('**/api/v1/feed/posts', async (route) => {
+      attempts += 1;
+      if (attempts === 1) {
+        await route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'GUILD_MEMBERSHIP_REQUIRED', message: 'Sem permissão para publicar.' }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify(post(51, 'Ana Souza', new Date().toISOString(), 'Minha atualização')),
+      });
+    });
+
+    await page.goto('/');
+    const composer = page.getByLabel('Escreva uma publicação para a turma');
+    await composer.fill('Minha atualização');
+    await page.getByRole('button', { name: 'Publicar' }).click();
+
+    await expect(page.getByRole('alert')).toHaveText('Sem permissão para publicar.');
+    await expect(composer).toHaveValue('Minha atualização');
+    await expect(feedItems(page)).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Publicar' }).click();
+    await expect(feedItems(page)).toHaveCount(1);
+    await expect(feedItems(page).first()).toContainText('Minha atualização');
+    await expect(composer).toHaveValue('');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(attempts).toBe(2);
+  });
 });

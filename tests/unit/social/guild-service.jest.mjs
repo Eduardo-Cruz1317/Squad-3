@@ -29,6 +29,61 @@ describe('Serviço de Guildas (guild.service)', () => {
     expect(result.guilds[0].isMember).toBe(true);
   });
 
+  test('lista as categorias para um usuário autenticado', async () => {
+    const repository = {
+      listCategories: jest.fn().mockResolvedValue([{ id: 2, name: 'Exatas' }]),
+    };
+    const service = createGuildService({ repository, withTransaction: jest.fn() });
+
+    await expect(service.listGuildCategories('42')).resolves.toEqual([{ id: 2, name: 'Exatas' }]);
+    expect(repository.listCategories).toHaveBeenCalledTimes(1);
+  });
+
+  test('lista as guildas do usuário com busca, paginação e limite de integrantes para preview', async () => {
+    const repository = {
+      findMemberGuilds: jest.fn().mockResolvedValue({
+        guilds: [{ id: 5, name: 'Física', members: [{ id: 2, name: 'Ana' }] }],
+        hasMore: true,
+      }),
+    };
+    const service = createGuildService({ repository, withTransaction: jest.fn() });
+
+    await expect(service.listMyGuilds({
+      member: 'me',
+      search: '  Física  ',
+      limit: '3',
+      offset: '6',
+    }, 42)).resolves.toEqual({
+      guilds: [{ id: 5, name: 'Física', members: [{ id: 2, name: 'Ana' }] }],
+      hasMore: true,
+      limit: 3,
+      offset: 6,
+    });
+    expect(repository.findMemberGuilds).toHaveBeenCalledWith({
+      userId: 42,
+      search: 'Física',
+      limit: 3,
+      offset: 6,
+      membersPreviewLimit: 3,
+    });
+  });
+
+  test('recusa usuário não autenticado e filtro inválido antes de consultar repositórios', async () => {
+    const repository = {
+      listCategories: jest.fn(),
+      findMemberGuilds: jest.fn(),
+    };
+    const service = createGuildService({ repository, withTransaction: jest.fn() });
+
+    await expect(service.listGuildCategories(null)).rejects.toThrow(UnauthenticatedError);
+    await expect(service.listMyGuilds({ member: 'all' }, 42)).rejects.toMatchObject({
+      name: 'ValidationError',
+      fields: { member: expect.any(String) },
+    });
+    expect(repository.listCategories).not.toHaveBeenCalled();
+    expect(repository.findMemberGuilds).not.toHaveBeenCalled();
+  });
+
   test('cria guilda com sucesso quando usuário, categoria e nome são válidos', async () => {
     const repository = {
       findCategoryById: jest.fn().mockResolvedValue({ id: 2, name: 'Exatas' }),

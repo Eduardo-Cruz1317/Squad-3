@@ -292,6 +292,43 @@ test.describe('Detalhes da guilda', () => {
     expect(submittedBody).toEqual({ newAdminId: '2' });
   });
 
+  test('admin único não pode sair e recebe a opção de encerrar a guilda', async ({ page }) => {
+    await signIn(page);
+    await mockGuildMembers(page, [
+      { id: 1, name: 'Ana Silva', role: 'admin', joinedAt: '2026-11-29T12:00:00.000Z' },
+    ]);
+    await page.route('**/api/v1/guilds/42', async (route) => {
+      if (route.request().method() === 'DELETE') {
+        await route.fulfill({ status: 204 });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(guildDetails({ memberCount: 1, isMember: true, canEdit: true })),
+      });
+    });
+    let leaveRequests = 0;
+    await page.route('**/api/v1/guilds/42/leave', async (route) => {
+      leaveRequests += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto('/guilds/42');
+    await page.getByRole('button', { name: 'Sair da guilda' }).click();
+
+    const leaveDialog = page.getByRole('dialog', { name: 'Sair e transferir administração' });
+    await expect(leaveDialog).toContainText('Você é o único integrante. Para sair, primeiro é necessário excluir a guilda.');
+    await expect(leaveDialog.getByRole('button', { name: 'Transferir e sair' })).toHaveCount(0);
+    await leaveDialog.getByRole('button', { name: 'Excluir guilda' }).click();
+
+    const deleteDialog = page.getByRole('dialog', { name: 'Excluir guilda' });
+    await deleteDialog.getByRole('button', { name: 'Confirmar exclusão' }).click();
+
+    await expect(page).toHaveURL(/\/guilds$/);
+    expect(leaveRequests).toBe(0);
+  });
+
   test('admin pode encerrar a guilda com confirmação', async ({ page }) => {
     await signIn(page);
     await mockGuildMembers(page, [
