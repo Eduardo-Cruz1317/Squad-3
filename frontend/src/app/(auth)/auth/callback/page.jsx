@@ -10,6 +10,15 @@ export default function GoogleAuthCallbackPage() {
 
   useEffect(() => {
     let active = true;
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get('error');
+
+    if (oauthError) {
+      setError('Login com Google cancelado ou não autorizado.');
+      return () => {
+        active = false;
+      };
+    }
 
     exchangeBetterAuthSession()
       .then(() => {
