@@ -3,7 +3,7 @@
 // Tela "Cadastro" do Figma (frames 55:2 Desktop e 55:89 Mobile).
 // Mesmo comportamento do cadastro anterior (AuthCard): POST /api/auth/register com nome,
 // e-mail e senha forte; ao criar, volta para o Login.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Button from '@/components/Button/Button';
@@ -11,6 +11,7 @@ import { register } from '@/services/auth';
 import {
   AuthShell, CameraIcon, CheckIcon, CircleIcon, MailIcon, PasswordField, TextField, UserIcon, styles,
 } from './AuthShell';
+import Recaptcha from './Recaptcha';
 
 const FOTO_TIPOS = ['image/png', 'image/jpeg'];
 
@@ -34,11 +35,17 @@ export default function RegisterScreen() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const redirectTimerRef = useRef(null);
 
   const requirements = passwordRequirements(password);
 
   // Libera a prévia da foto ao trocar ou sair da tela.
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl); }, [photoUrl]);
+  useEffect(() => () => {
+    if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
+  }, []);
 
   function handlePhoto(event) {
     const file = event.target.files?.[0];
@@ -66,14 +73,20 @@ export default function RegisterScreen() {
       setError('As senhas não coincidem.');
       return;
     }
+    if (!captchaToken) {
+      setError('Confirme que você não é um robô.');
+      return;
+    }
 
     setSubmitting(true);
     try {
-      await register({ name, email, password });
+      await register({ name, email, password, captchaToken });
       setSuccess('Conta criada com sucesso! Redirecionando...');
-      window.setTimeout(() => { router.push('/login'); }, 2000);
+      redirectTimerRef.current = window.setTimeout(() => { router.push('/login'); }, 1000);
     } catch (submitError) {
       setError(submitError.message || 'Erro ao conectar com o servidor.');
+      setCaptchaToken('');
+      setCaptchaResetKey((value) => value + 1);
       setSubmitting(false);
     }
   }
@@ -158,6 +171,8 @@ export default function RegisterScreen() {
             ))}
           </ul>
         </div>
+
+        <Recaptcha onToken={setCaptchaToken} resetKey={captchaResetKey} />
 
         {error && <div className={styles.error} role="alert">{error}</div>}
         {success && <div className={styles.success} role="status">{success}</div>}

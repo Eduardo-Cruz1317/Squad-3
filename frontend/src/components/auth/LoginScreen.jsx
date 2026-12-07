@@ -9,6 +9,7 @@ import Button from '@/components/Button/Button';
 import { login } from '@/services/auth';
 import { authClient } from '@/services/better-auth';
 import { AuthShell, MailIcon, PasswordField, TextField, styles } from './AuthShell';
+import Recaptcha from './Recaptcha';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -16,17 +17,27 @@ export default function LoginScreen() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
+
+    if (!captchaToken) {
+      setError('Confirme que você não é um robô.');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await login({ email, password });
+      await login({ email, password, captchaToken });
       // A Home é exportação estática: navegação completa evita a busca de payload RSC.
       window.location.assign('/');
     } catch (submitError) {
       setError(submitError.message || 'Erro ao conectar com o servidor.');
+      setCaptchaToken('');
+      setCaptchaResetKey((value) => value + 1);
       setSubmitting(false);
     }
   }
@@ -79,6 +90,8 @@ export default function LoginScreen() {
         <div className={styles.forgotRow}>
           <Link href="/esqueci-senha" className={styles.textLink}>Esqueci minha senha</Link>
         </div>
+
+        <Recaptcha onToken={setCaptchaToken} resetKey={captchaResetKey} />
 
         {error && <div className={styles.error} role="alert">{error}</div>}
 

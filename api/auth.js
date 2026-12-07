@@ -57,7 +57,10 @@ async function exchangeSession(req, res, authModule) {
 
   const token = randomBytes(32).toString('base64url');
   const tokenHash = createHash('sha256').update(token).digest('hex');
-  const expiresAt = Math.floor(current.session.expiresAt.getTime() / 1000);
+  const expiresAtMs = new Date(current.session.expiresAt).getTime();
+  const expiresAt = Number.isFinite(expiresAtMs)
+    ? Math.floor(expiresAtMs / 1000)
+    : Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
   await sql`
     INSERT INTO public.sessions (token_hash, user_id, expires_at)
     VALUES (${tokenHash}, ${user.id}, ${expiresAt})
