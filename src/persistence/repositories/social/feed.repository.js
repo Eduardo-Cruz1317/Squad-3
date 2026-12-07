@@ -33,13 +33,14 @@ const toPublication = (row) => ({
 /**
  * Publicações que formam o feed de `userId`: as dele, as de quem ele segue (`user_follows`)
  * e as das guildas de que participa (`guild_memberships`), da mais recente para a mais antiga.
- * `since` (Date, opcional) traz só o que foi criado depois desse instante (atualização incremental).
+ * `since` (Date, opcional) traz só o que foi criado depois desse instante (atualização incremental);
+ * `beforeId` (ID, opcional) pagina a partir da posição exata de uma publicação já carregada.
  *
  * O relógio do banco (`NOW()`) volta junto em `serverTime`, para o cliente usar como próximo
  * `since` sem depender do relógio do servidor da aplicação. Por isso a consulta parte de uma
  * linha fixa (`clock`) com LEFT JOIN LATERAL: mesmo sem publicações, sempre há uma linha.
  */
-export async function findFeedPublications({ userId, since = null, limit }, db = getPool()) {
+export async function findFeedPublications({ userId, since = null, beforeId = null, limit }, db = getPool()) {
   const rows = await db.unsafe(
     `SELECT clock.server_time, p.id, p.author_id, p.guild_id, p.guild_name, p.content, p.created_at
      FROM (SELECT NOW() AS server_time) clock
@@ -63,11 +64,14 @@ export async function findFeedPublications({ userId, since = null, limit }, db =
            )
          )
          AND ($2::timestamptz IS NULL OR pub.created_at > $2::timestamptz)
+         AND ($3::bigint IS NULL OR (pub.created_at, pub.id) < (
+           SELECT boundary.created_at, boundary.id FROM publications boundary WHERE boundary.id = $3
+         ))
        ORDER BY pub.created_at DESC, pub.id DESC
-       LIMIT $3
+       LIMIT $4
      ) p ON TRUE
      ORDER BY p.created_at DESC NULLS LAST, p.id DESC`,
-    [userId, since, limit],
+    [userId, since, beforeId, limit],
   );
   const serverTime = rows[0]?.server_time ?? null;
   const publications = rows.filter((row) => row.id !== null && row.id !== undefined).map(toPublication);

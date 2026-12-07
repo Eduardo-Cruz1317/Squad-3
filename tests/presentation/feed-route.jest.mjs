@@ -15,7 +15,9 @@ const HEADERS = { authorization: 'Bearer token-de-teste-com-tamanho-ok' };
 function makeRoute(overrides = {}) {
   const deps = {
     requireUser: jest.fn().mockResolvedValue(1),
-    getFeed: jest.fn().mockResolvedValue({ items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z' }),
+    getFeed: jest.fn().mockResolvedValue({
+      items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z', hasMore: false,
+    }),
     createPost: jest.fn().mockResolvedValue({ id: 5, content: 'Oi' }),
     ...overrides,
   };
@@ -23,12 +25,18 @@ function makeRoute(overrides = {}) {
 }
 
 describe('Route Handler do feed (feed-route)', () => {
-  test('GET /api/v1/feed -> 200 repassando since ao serviço', async () => {
+  test('GET /api/v1/feed -> 200 repassando since e beforeId ao serviço', async () => {
     const { route, deps } = makeRoute();
-    const response = await route.feed({ method: 'GET', headers: HEADERS, query: { since: '2026-11-30T12:00:00Z' } });
+    const response = await route.feed({
+      method: 'GET',
+      headers: HEADERS,
+      query: { since: '2026-11-30T12:00:00Z', beforeId: '42' },
+    });
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z' });
-    expect(deps.getFeed).toHaveBeenCalledWith(1, { since: '2026-11-30T12:00:00Z' });
+    expect(response.body).toEqual({
+      items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z', hasMore: false,
+    });
+    expect(deps.getFeed).toHaveBeenCalledWith(1, { since: '2026-11-30T12:00:00Z', beforeId: '42' });
   });
 
   test('GET sem sessão -> 401', async () => {

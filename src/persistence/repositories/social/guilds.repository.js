@@ -87,26 +87,47 @@ const toAvailableGuild = (row) => ({
  * Guildas "disponíveis" (ativas e públicas) para a tela de descoberta.
  * `search` (opcional) filtra por nome, sem diferenciar maiúsculas/minúsculas.
  * Pede `limit + 1` linhas para descobrir `hasMore` sem um segundo COUNT.
- * Ordena por `created_at, id` (estável) — mesmo par do índice parcial da migration.
  * O total de membros conta só vínculos ATIVOS (coluna `status` da 005_guild_join.sql).
- * Ordena por `created_at DESC, id DESC` (mais recentes primeiro, estável) — mesmo par do
- * índice parcial da migration, percorrido de trás para frente.
+ *
+ * Ordem de prioridade (estável, feita no SQL para valer entre as páginas):
+ *   1. guildas de que o usuário participa — mais recentes primeiro (`created_at DESC`);
+ *   2. guildas de que o usuário já participou e saiu (período encerrado em
+ *      `guild_membership_history` ou vínculo INATIVO) — mais recentes primeiro;
+ *   3. guildas de que nunca participou — mais membros primeiro (empate: mais recentes).
+ * `id DESC` desempata no fim.
  */
 export async function findAvailableGuilds({ search, limit, offset, userId }, db = getPool()) {
   const rows = await db.unsafe(
-    `SELECT g.id, g.name, g.category_id, c.name AS category_name, g.created_at,
-            COUNT(m.user_id)::int AS member_count,
-            EXISTS (
-              SELECT 1 FROM guild_memberships me
-               WHERE me.guild_id = g.id AND me.user_id = $4 AND me.status = 'ATIVO'
-            ) AS is_member
-     FROM guilds g
-     JOIN categories c ON c.id = g.category_id
-     LEFT JOIN guild_memberships m ON m.guild_id = g.id AND m.status = 'ATIVO'
-     WHERE g.active = TRUE AND g.is_public = TRUE AND g.closed_at IS NULL
-       AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
-     GROUP BY g.id, c.name
-     ORDER BY g.created_at DESC, g.id DESC
+    `SELECT *
+     FROM (
+       SELECT g.id, g.name, g.category_id, c.name AS category_name, g.created_at,
+              COUNT(m.user_id)::int AS member_count,
+              EXISTS (
+                SELECT 1 FROM guild_memberships me
+                 WHERE me.guild_id = g.id AND me.user_id = $4 AND me.status = 'ATIVO'
+              ) AS is_member,
+              (
+                EXISTS (
+                  SELECT 1 FROM guild_membership_history h
+                   WHERE h.guild_id = g.id AND h.user_id = $4 AND h.ended_at IS NOT NULL
+                )
+                OR EXISTS (
+                  SELECT 1 FROM guild_memberships mi
+                   WHERE mi.guild_id = g.id AND mi.user_id = $4 AND mi.status <> 'ATIVO'
+                )
+              ) AS was_member
+       FROM guilds g
+       JOIN categories c ON c.id = g.category_id
+       LEFT JOIN guild_memberships m ON m.guild_id = g.id AND m.status = 'ATIVO'
+       WHERE g.active = TRUE AND g.is_public = TRUE AND g.closed_at IS NULL
+         AND ($1::text IS NULL OR g.name ILIKE '%' || $1 || '%')
+       GROUP BY g.id, c.name
+     ) AS available
+     ORDER BY
+       CASE WHEN is_member THEN 0 WHEN was_member THEN 1 ELSE 2 END,
+       CASE WHEN NOT is_member AND NOT was_member THEN member_count END DESC NULLS LAST,
+       created_at DESC,
+       id DESC
      LIMIT $2 OFFSET $3`,
     [search ?? null, limit + 1, offset, userId],
   );

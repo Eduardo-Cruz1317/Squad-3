@@ -46,7 +46,9 @@ export function toGuildCard(guild) {
 }
 
 /**
- * GET /api/v1/guilds (API real): guildas ativas e públicas, mais recentes primeiro.
+ * GET /api/v1/guilds (API real): guildas ativas e públicas, na ordem de prioridade do
+ * servidor: as que o usuário participa (mais recentes primeiro), as que já participou e
+ * saiu, e as que nunca participou (mais membros primeiro).
  * `search` filtra pelo nome no servidor. Retorna `{ guilds, hasMore }`.
  */
 export async function listGuilds({ search = '', offset = 0, limit = GUILDS_PAGE_SIZE } = {}) {

@@ -48,12 +48,12 @@ export function createFeedRoute({
   getFeed = defaultGetFeed,
   createPost = defaultCreatePost,
 } = {}) {
-  /** GET /api/v1/feed[?since=<ISO 8601>] -> 200 { items, recommendations, serverTime } | 400 | 401 | 500 */
+  /** GET /api/v1/feed[?since=<ISO 8601>|&beforeId=<id>] -> 200 { items, recommendations, serverTime, hasMore } | 400 | 401 | 500 */
   async function feed({ method, headers, query } = {}) {
     if (method !== 'GET') return methodNotAllowed('GET');
     try {
       const userId = await requireUser(headers);
-      return json(200, await getFeed(userId, { since: query?.since }));
+      return json(200, await getFeed(userId, { since: query?.since, beforeId: query?.beforeId }));
     } catch (error) {
       return errorResponse(error);
     }

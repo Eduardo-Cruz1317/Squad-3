@@ -74,27 +74,44 @@ export function createFeedService({ feedRepository, guildsRepository, userDirect
   /**
    * Feed do usuário, da publicação mais recente para a mais antiga.
    * - `since` (ISO 8601): só o que foi publicado depois desse instante (atualização incremental).
+   * - `beforeId`: pagina publicações mais antigas que a publicação de referência.
    * - Sem `since` e sem publicações: devolve `recommendations` (pessoas e guildas) para o usuário novo.
-   * `serverTime` é o relógio do banco no momento da consulta: o próximo `since` do cliente.
+   * `hasMore` indica se há outra página; `serverTime` é o próximo `since` do cliente.
    */
-  async function getFeed(userId, { since } = {}) {
+  async function getFeed(userId, { since, beforeId } = {}) {
     const authenticatedUserId = requireUserId(userId);
 
     const parsedSince = parseSince(since);
     if (parsedSince.error) throw new ValidationError({ since: parsedSince.error });
 
-    const { publications, serverTime } = await feedRepository.findFeedPublications({
+    const hasBeforeId = beforeId !== undefined && beforeId !== null && beforeId !== '';
+    const parsedBeforeId = hasBeforeId ? parsePositiveId(beforeId) : null;
+    if (hasBeforeId && parsedBeforeId === null) {
+      throw new ValidationError({ beforeId: FEED_MESSAGES.BEFORE_ID_INVALID });
+    }
+    if (parsedSince.value !== null && parsedBeforeId !== null) {
+      throw new ValidationError({
+        since: 'Não combine since e beforeId na mesma consulta.',
+        beforeId: 'Não combine since e beforeId na mesma consulta.',
+      });
+    }
+
+    const { publications: page, serverTime } = await feedRepository.findFeedPublications({
       userId: authenticatedUserId,
       since: parsedSince.value,
-      limit: FEED_PAGE_LIMIT,
+      beforeId: parsedBeforeId,
+      limit: FEED_PAGE_LIMIT + 1,
     });
 
+    const hasMore = page.length > FEED_PAGE_LIMIT;
+    const publications = page.slice(0, FEED_PAGE_LIMIT);
     const items = await toFeedItems(publications);
     const recommendations = parsedSince.value === null && items.length === 0
+      && parsedBeforeId === null
       ? await buildRecommendations(authenticatedUserId)
       : null;
 
-    return { items, recommendations, serverTime: toIsoString(serverTime) };
+    return { items, recommendations, serverTime: toIsoString(serverTime), hasMore };
   }
 
   /** Publica no feed. Em guilda, exige vínculo do autor com ela. */

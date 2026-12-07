@@ -34,14 +34,18 @@ const publication = (id, authorId, createdAt, guild = null) => ({
  */
 function memoryFeedRepository({ publications = [], follows = { 1: [2, 3, 4] }, memberships = { 1: [10] } } = {}) {
   return {
-    findFeedPublications: jest.fn(async ({ userId, since, limit }) => {
+    findFeedPublications: jest.fn(async ({ userId, since, beforeId, limit }) => {
       const followed = follows[userId] ?? [];
       const guilds = memberships[userId] ?? [];
+      const boundary = beforeId === null ? null : publications.find((post) => post.id === beforeId);
       const items = publications
         .filter((post) => post.authorId === userId
           || followed.includes(post.authorId)
           || (post.guild && guilds.includes(post.guild.id)))
         .filter((post) => since === null || post.createdAt.getTime() > new Date(since).getTime())
+        .filter((post) => !boundary
+          || post.createdAt < boundary.createdAt
+          || (post.createdAt.getTime() === boundary.createdAt.getTime() && post.id < boundary.id))
         .sort((a, b) => b.createdAt - a.createdAt || b.id - a.id)
         .slice(0, limit);
       return { publications: items, serverTime: SERVER_TIME };
@@ -117,7 +121,9 @@ describe('Serviço do feed (feed.service) — getFeed', () => {
 
     const result = await service.getFeed(USER_ID);
 
-    expect(feedRepository.findFeedPublications).toHaveBeenCalledWith({ userId: 1, since: null, limit: FEED_PAGE_LIMIT });
+    expect(feedRepository.findFeedPublications).toHaveBeenCalledWith({
+      userId: 1, since: null, beforeId: null, limit: FEED_PAGE_LIMIT + 1,
+    });
     expect(result.items.map((item) => item.id)).toEqual([4, 2, 3, 1, 5]);
     expect(result.items[0]).toEqual({
       id: 4,
@@ -129,6 +135,7 @@ describe('Serviço do feed (feed.service) — getFeed', () => {
     expect(result.items[1].guild).toBeNull();
     expect(result.recommendations).toBeNull();
     expect(result.serverTime).toBe('2026-11-30T15:00:00.000Z');
+    expect(result.hasMore).toBe(false);
   });
 
   test('mantém a ordem decrescente por data (e por id no empate) devolvida pela consulta', async () => {
@@ -164,7 +171,8 @@ describe('Serviço do feed (feed.service) — getFeed', () => {
     expect(feedRepository.findFeedPublications).toHaveBeenCalledWith({
       userId: 1,
       since: '2026-11-30T12:00:00.000Z', // normalizado para UTC
-      limit: FEED_PAGE_LIMIT,
+      beforeId: null,
+      limit: FEED_PAGE_LIMIT + 1,
     });
     expect(result.items.map((item) => item.id)).toEqual([3, 2]);
     expect(result.recommendations).toBeNull();
@@ -175,8 +183,40 @@ describe('Serviço do feed (feed.service) — getFeed', () => {
   test('com since e nenhuma novidade, devolve lista vazia sem recomendações', async () => {
     const { service, userDirectory } = makeService();
     const result = await service.getFeed(USER_ID, { since: '2026-11-30T12:00:00Z' });
-    expect(result).toEqual({ items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z' });
+    expect(result).toEqual({
+      items: [], recommendations: null, serverTime: '2026-11-30T15:00:00.000Z', hasMore: false,
+    });
     expect(userDirectory.suggestUsers).not.toHaveBeenCalled();
+  });
+
+  test('pagina por cursor sem repetir a publicação usada como limite', async () => {
+    const publications = Array.from({ length: FEED_PAGE_LIMIT + 2 }, (_, index) =>
+      publication(index + 1, 2, new Date(Date.UTC(2026, 10, 30, 14, 0, index)).toISOString()));
+    const feedRepository = memoryFeedRepository({ publications });
+    const { service } = makeService({ feedRepository });
+
+    const firstPage = await service.getFeed(USER_ID);
+    const secondPage = await service.getFeed(USER_ID, { beforeId: String(firstPage.items.at(-1).id) });
+
+    expect(firstPage.items).toHaveLength(FEED_PAGE_LIMIT);
+    expect(firstPage.hasMore).toBe(true);
+    expect(secondPage.items.map((item) => item.id)).toEqual([2, 1]);
+    expect(secondPage.hasMore).toBe(false);
+    expect(feedRepository.findFeedPublications).toHaveBeenLastCalledWith({
+      userId: 1, since: null, beforeId: firstPage.items.at(-1).id, limit: FEED_PAGE_LIMIT + 1,
+    });
+  });
+
+  test('rejeita cursor inválido e não combina cursor com since', async () => {
+    const { service, feedRepository } = makeService();
+
+    await expect(service.getFeed(USER_ID, { beforeId: '0' })).rejects.toMatchObject({
+      name: 'ValidationError',
+      fields: { beforeId: expect.any(String) },
+    });
+    await expect(service.getFeed(USER_ID, { beforeId: '2', since: '2026-11-30T12:00:00Z' }))
+      .rejects.toMatchObject({ name: 'ValidationError', fields: { beforeId: expect.any(String) } });
+    expect(feedRepository.findFeedPublications).not.toHaveBeenCalled();
   });
 
   test('feed vazio do usuário novo: recomenda pessoas (serviço do Squad 1) e guildas (Cenário 2)', async () => {

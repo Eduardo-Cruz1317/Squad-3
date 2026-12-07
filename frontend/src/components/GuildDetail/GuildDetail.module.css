@@ -50,9 +50,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2) var(--space-5);
   color: rgb(255 255 255 / 90%);
   font-size: var(--text-sm);
+}
+
+.heroMeta .heroTag {
+  padding: 2px var(--space-2);
+  background: var(--color-white);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
 }
 
 .title {
@@ -73,19 +80,23 @@
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(230px, 280px) minmax(0, 1fr);
+  grid-template-columns: minmax(230px, 340px) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'sidebar tabs'
+    'sidebar content';
   align-items: start;
   gap: var(--space-4);
 }
 
 .sidebar {
+  grid-area: sidebar;
   display: grid;
   gap: var(--space-4);
   min-width: 0;
 }
 
-.panel,
-.contentPanel {
+.panel {
   min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--color-line);
@@ -98,16 +109,14 @@
   gap: var(--space-3);
 }
 
-.panelHeader,
-.publicationsHeader {
+.panelHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.panelTitle,
-.contentTitle {
+.panelTitle {
   margin: 0;
   font-family: var(--font-heading);
   font-size: var(--text-xl);
@@ -146,8 +155,7 @@
   outline-offset: 3px;
 }
 
-.memberList,
-.postList {
+.memberList {
   display: grid;
   gap: var(--space-3);
   margin: 0;
@@ -280,13 +288,8 @@
   text-align: center;
 }
 
-.main {
-  display: grid;
-  gap: 0;
-  min-width: 0;
-}
-
 .tabs {
+  grid-area: tabs;
   display: flex;
   align-items: stretch;
   gap: var(--space-5);
@@ -330,128 +333,16 @@
   outline-offset: -2px;
 }
 
-.contentPanel {
-  min-height: 420px;
-  border-top: 0;
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-}
-
-.descriptionPanel {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 760px;
-}
-
-.eyebrow {
-  margin: 0;
-  color: var(--color-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.description {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-base);
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.createdAt {
-  margin: var(--space-2) 0 0;
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-
-.publications {
+.content {
+  grid-area: content;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.locked,
-.emptyPublications {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-8) var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--color-gold-soft);
-  text-align: center;
-}
-
-.lockIcon {
-  width: 30px;
-  height: 30px;
-  stroke: var(--color-gold-ink);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.lockedTitle {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
-
-.lockedDescription,
-.emptyPublications {
-  color: var(--color-muted);
-  font-size: var(--text-base);
-  line-height: 1.5;
-}
-
-.post {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--color-sky);
-}
-
-.postHeader {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.author {
   min-width: 0;
+  min-height: 420px;
 }
 
-.authorName,
-.postTime {
-  display: block;
-  margin: 0;
-}
-
-.authorName {
-  color: var(--color-ink);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.postTime {
-  margin-top: 2px;
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.postContent {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: var(--text-base);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.comingSoon {
+  flex: 1;
+  justify-content: center;
 }
 
 .actionError {
@@ -517,9 +408,14 @@
 
   .layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      'tabs'
+      'sidebar'
+      'content';
   }
 
-  .contentPanel {
+  .content {
     min-height: 280px;
   }
 

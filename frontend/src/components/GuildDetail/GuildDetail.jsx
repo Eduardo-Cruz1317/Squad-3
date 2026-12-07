@@ -7,17 +7,42 @@ import Button from '@/components/Button/Button';
 import EmptyState from '@/components/EmptyState/EmptyState';
 import Modal from '@/components/Modal/Modal';
 import Tag from '@/components/Tag/Tag';
-import { AlertCircleIcon, SearchIcon } from '@/components/icons';
-import { formatRelativeTime } from '@/lib/relativeTime';
+import { AlertCircleIcon, InfoIcon, SearchIcon } from '@/components/icons';
 import { clearSession } from '@/services/auth';
 import { deleteGuild, getGuildDetails, getGuildMembers, joinGuild, leaveGuild } from '@/services/guilds';
 import { initialsFromName } from '@/services/user';
 import { useSession } from '@/components/session/SessionProvider';
 import styles from './GuildDetail.module.css';
 
-function memberLabel(count) {
+const MOBILE_QUERY = '(max-width: 767px)';
+
+const TABS = [
+  { id: 'details', label: 'Detalhes', mobileOnly: true },
+  { id: 'chat', label: 'Chat' },
+  { id: 'materials', label: 'Materiais' },
+];
+
+function countLabel(count, singular, plural) {
   const formattedCount = new Intl.NumberFormat('pt-BR').format(count);
-  return `${formattedCount} ${count === 1 ? 'membro' : 'membros'}`;
+  return `${formattedCount} ${count === 1 ? singular : plural}`;
+}
+
+function formatCreatedAt(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }).format(date);
+}
+
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY);
+    const update = () => setIsMobile(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return isMobile;
 }
 
 function getGuildIdFromLocation() {
@@ -34,6 +59,7 @@ function getGuildIdFromLocation() {
 export default function GuildDetail({ guildId: requestedGuildId }) {
   const router = useRouter();
   const { user } = useSession();
+  const isMobile = useIsMobile();
   const [guildId, setGuildId] = useState('');
   const [guild, setGuild] = useState(null);
   const [members, setMembers] = useState([]);
@@ -81,6 +107,9 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
 
   const admin = useMemo(() => members.find((member) => member.role === 'admin'), [members]);
   const isAdmin = guild?.canEdit === true;
+  // "Detalhes" só existe no mobile; no desktop a barra lateral fica sempre visível.
+  const currentTab = !isMobile && activeTab === 'details' ? 'chat' : activeTab;
+  const visibleTabs = TABS.filter((tab) => isMobile || !tab.mobileOnly);
   const currentMemberId = isAdmin ? admin?.id : user?.id;
   const otherMembers = useMemo(
     () => members.filter((member) => String(member.id) !== String(currentMemberId)),
@@ -202,12 +231,20 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
 
       <header className={styles.hero}>
         <div className={styles.heroText}>
-          <div className={styles.heroMeta}>
-            {guild.categoryName && <Tag tone="sky">{guild.categoryName}</Tag>}
-            <span aria-label={`Total de ${memberLabel(guild.memberCount)}`}>{memberLabel(guild.memberCount)}</span>
-            {admin && <span>Administrador: {admin.name}</span>}
-          </div>
           <h1 className={styles.title}>{guild.name}</h1>
+          <div className={styles.heroMeta}>
+            {guild.categoryName && <Tag className={styles.heroTag}>{guild.categoryName}</Tag>}
+            <span>
+              {countLabel(guild.memberCount, 'membro', 'membros')}
+              {' | '}
+              {countLabel(guild.monitorCount ?? 0, 'monitor', 'monitores')}
+            </span>
+            {formatCreatedAt(guild.createdAt) && (
+              <span>
+                Criada em: <time dateTime={guild.createdAt}>{formatCreatedAt(guild.createdAt)}</time>
+              </span>
+            )}
+          </div>
         </div>
         {guild.isMember ? (
           <Button variant="secondary" className={styles.heroAction} onClick={() => openDialog('leave')}>
@@ -223,154 +260,101 @@ export default function GuildDetail({ guildId: requestedGuildId }) {
       {joinError && <p className={styles.actionError} role="alert">{joinError}</p>}
 
       <div className={styles.layout}>
-        <aside className={styles.sidebar}>
-          <section className={styles.panel} aria-labelledby="guild-members-title">
-            <div className={styles.panelHeader}>
-              <h2 id="guild-members-title" className={styles.panelTitle}>Integrantes</h2>
-              <div className={styles.memberPanelActions}>
-                <span className={styles.memberTotal}>{guild.memberCount}</span>
-                {members.length > 4 && (
-                  <button type="button" className={styles.viewAllButton} onClick={openMembersDialog}>
-                    Ver todos
-                  </button>
-                )}
-              </div>
-            </div>
-            {members.length === 0 ? (
-              <p className={styles.muted}>Ainda não há integrantes.</p>
-            ) : (
-              <ul className={styles.memberList}>
-                {members.slice(0, 4).map((member, index) => {
-                  const isSelf = String(member.id) === String(user?.id);
-                  return (
-                    <li key={member.id} className={styles.member}>
-                      <Avatar
-                        initials={initialsFromName(member.name)}
-                        size="sm"
-                        tone={index % 2 === 0 ? 'primary' : 'success'}
-                        label={member.name}
-                      />
-                      <span className={styles.memberName}>
-                        {member.name}{isSelf ? ' (você)' : ''}
-                      </span>
-                      {member.role === 'admin' && <Tag tone="info">Admin</Tag>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          {isAdmin && (
-            <section className={styles.panel} aria-labelledby="guild-admin-title">
-              <h2 id="guild-admin-title" className={styles.panelTitle}>Administração da guilda</h2>
-              <p className={styles.muted}>
-                Ao sair, transfira a administração para outro integrante. Você também pode encerrar a guilda.
-              </p>
-              <Button
-                variant="secondary"
-                block
-                className={styles.dangerButton}
-                onClick={() => openDialog('delete')}
-              >
-                Excluir guilda
-              </Button>
-            </section>
-          )}
-        </aside>
-
-        <section className={styles.main} aria-label="Conteúdo da guilda">
-          <div className={styles.tabs} role="tablist" aria-label="Conteúdo da guilda">
+        <div className={styles.tabs} role="tablist" aria-label="Conteúdo da guilda">
+          {visibleTabs.map((tab) => (
             <button
+              key={tab.id}
+              id={`guild-tab-${tab.id}`}
               type="button"
               role="tab"
-              aria-selected={activeTab === 'details'}
-              aria-controls="guild-details-panel"
-              className={activeTab === 'details' ? styles.activeTab : styles.tab}
-              onClick={() => setActiveTab('details')}
+              aria-selected={currentTab === tab.id}
+              aria-controls={`guild-tabpanel-${tab.id}`}
+              className={currentTab === tab.id ? styles.activeTab : styles.tab}
+              onClick={() => setActiveTab(tab.id)}
             >
-              Detalhes
+              {tab.label}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'publications'}
-              aria-controls="guild-details-panel"
-              className={activeTab === 'publications' ? styles.activeTab : styles.tab}
-              onClick={() => setActiveTab('publications')}
-            >
-              Publicações
-            </button>
-          </div>
+          ))}
+        </div>
 
-          <section id="guild-details-panel" role="tabpanel" className={styles.contentPanel}>
-            {activeTab === 'details' ? (
-              <div className={styles.descriptionPanel}>
-                <p className={styles.eyebrow}>Sobre a guilda</p>
-                <h2 className={styles.contentTitle}>Descrição</h2>
-                <p className={styles.description}>
-                  {guild.description || 'Esta guilda ainda não tem uma descrição.'}
-                </p>
-                <p className={styles.createdAt}>
-                  Criada em {new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' }).format(new Date(guild.createdAt))}
-                </p>
-              </div>
-            ) : (
-              <section className={styles.publications} aria-labelledby="guild-publications-title">
-                <div className={styles.publicationsHeader}>
-                  <div>
-                    <p className={styles.eyebrow}>Comunidade</p>
-                    <h2 id="guild-publications-title" className={styles.contentTitle}>Publicações</h2>
-                  </div>
-                  {guild.isMember && <Tag tone="success">Você participa</Tag>}
+        {(!isMobile || currentTab === 'details') && (
+          <aside
+            id="guild-tabpanel-details"
+            className={styles.sidebar}
+            role={isMobile ? 'tabpanel' : undefined}
+            aria-labelledby={isMobile ? 'guild-tab-details' : undefined}
+          >
+            <section className={styles.panel} aria-labelledby="guild-members-title">
+              <div className={styles.panelHeader}>
+                <h2 id="guild-members-title" className={styles.panelTitle}>Integrantes</h2>
+                <div className={styles.memberPanelActions}>
+                  <span className={styles.memberTotal}>{guild.memberCount}</span>
+                  {members.length > 4 && (
+                    <button type="button" className={styles.viewAllButton} onClick={openMembersDialog}>
+                      Ver todos
+                    </button>
+                  )}
                 </div>
+              </div>
+              {members.length === 0 ? (
+                <p className={styles.muted}>Ainda não há integrantes.</p>
+              ) : (
+                <ul className={styles.memberList}>
+                  {members.slice(0, 4).map((member, index) => {
+                    const isSelf = String(member.id) === String(user?.id);
+                    return (
+                      <li key={member.id} className={styles.member}>
+                        <Avatar
+                          initials={initialsFromName(member.name)}
+                          size="sm"
+                          tone={index % 2 === 0 ? 'primary' : 'success'}
+                          label={member.name}
+                        />
+                        <span className={styles.memberName}>
+                          {member.name}{isSelf ? ' (você)' : ''}
+                        </span>
+                        {member.role === 'admin' && <Tag tone="info">Admin</Tag>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
 
-                {guild.isMember ? (
-                  guild.publications.length === 0 ? (
-                    <p className={styles.emptyPublications} role="status">
-                      Ainda não há publicações nesta guilda.
-                    </p>
-                  ) : (
-                    <ul className={styles.postList} aria-label="Publicações da guilda">
-                      {guild.publications.map((publication) => (
-                        <li key={publication.id}>
-                          <article className={styles.post}>
-                            <header className={styles.postHeader}>
-                              <Avatar
-                                initials={initialsFromName(publication.author.name)}
-                                size="sm"
-                                tone="primary"
-                                label={publication.author.name}
-                              />
-                              <div className={styles.author}>
-                                <p className={styles.authorName}>{publication.author.name}</p>
-                                <time className={styles.postTime} dateTime={publication.createdAt}>
-                                  {formatRelativeTime(publication.createdAt)}
-                                </time>
-                              </div>
-                            </header>
-                            <p className={styles.postContent}>{publication.content}</p>
-                          </article>
-                        </li>
-                      ))}
-                    </ul>
-                  )
-                ) : (
-                  <div className={styles.locked} role="status">
-                    <svg className={styles.lockIcon} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <rect x="4" y="10" width="16" height="11" rx="2" />
-                      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-                    </svg>
-                    <h3 className={styles.lockedTitle}>Entre no grupo para ver</h3>
-                    <p className={styles.lockedDescription}>
-                      As publicações são exclusivas para quem participa desta guilda.
-                    </p>
-                  </div>
-                )}
+            {isAdmin && (
+              <section className={styles.panel} aria-labelledby="guild-admin-title">
+                <h2 id="guild-admin-title" className={styles.panelTitle}>Administração da guilda</h2>
+                <p className={styles.muted}>
+                  Ao sair, transfira a administração para outro integrante. Você também pode encerrar a guilda.
+                </p>
+                <Button
+                  variant="secondary"
+                  block
+                  className={styles.dangerButton}
+                  onClick={() => openDialog('delete')}
+                >
+                  Excluir guilda
+                </Button>
               </section>
             )}
-          </section>
-        </section>
+          </aside>
+        )}
+
+        {currentTab !== 'details' && (
+          <div
+            id={`guild-tabpanel-${currentTab}`}
+            role="tabpanel"
+            aria-labelledby={`guild-tab-${currentTab}`}
+            className={styles.content}
+          >
+            <EmptyState
+              icon={<InfoIcon />}
+              title="Em breve"
+              description="Esta seção ainda está em construção."
+              className={styles.comingSoon}
+            />
+          </div>
+        )}
       </div>
 
       <Modal
