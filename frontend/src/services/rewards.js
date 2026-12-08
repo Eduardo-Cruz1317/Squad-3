@@ -31,8 +31,6 @@ export async function getWalletMovements() {
     description: movement.description ?? 'Movimentação de Gold',
     createdAt: movement.createdAt ?? movement.date,
   }));
-  const data = await apiGet('/api/v1/wallet/movements?limit=100');
-  return data.movements;
 }
 
 export async function getPurchasesHistory() {
