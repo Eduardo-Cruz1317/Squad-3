@@ -1,9 +1,13 @@
 'use strict';
 
-const getDatabase = require('./db');
-const verifyRecaptcha = require('./recaptcha');
+const defaultGetDatabase = require('./db');
+const defaultVerifyRecaptcha = require('./recaptcha');
 const { signAccessToken, assertAccessTokenConfiguration } = require('./access-token.cjs');
-const { hashPassword, verifyPassword } = require('./passwords.cjs');
+const {
+  hashPassword,
+  isStrongPassword,
+  verifyPassword,
+} = require('./passwords.cjs');
 const {
   createRefreshSession,
   revokeRefreshSession,
@@ -15,6 +19,8 @@ const {
   setRefreshCookie,
 } = require('./refresh-cookie.cjs');
 
+const MAX_BODY_BYTES = 16_384;
+
 function json(response, status, payload) {
   const body = JSON.stringify(payload);
   response.statusCode = status;
@@ -24,18 +30,46 @@ function json(response, status, payload) {
   return response.end(body);
 }
 
-function parsePayload(request) {
-  if (Buffer.byteLength(JSON.stringify(request.body ?? {})) > 16_384) {
-    return { error: { status: 413, message: 'A requisição excede o tamanho permitido.' } };
+function parseJson(text) {
+  try {
+    const payload = JSON.parse(text);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function readPayload(request) {
+  if (request.body !== undefined) {
+    const raw = Buffer.isBuffer(request.body)
+      ? request.body.toString('utf8')
+      : typeof request.body === 'string'
+        ? request.body
+        : JSON.stringify(request.body);
+    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return { status: 413 };
+    const payload = parseJson(raw);
+    return payload ? { payload } : { status: 400 };
   }
 
-  try {
-    const payload = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('invalid_json');
-    return { payload };
-  } catch {
-    return { error: { status: 400, message: 'Requisição JSON inválida.' } };
+  if (typeof request[Symbol.asyncIterator] !== 'function') return { status: 400 };
+
+  const chunks = [];
+  let bytes = 0;
+  let tooLarge = false;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytes += buffer.length;
+    if (bytes > MAX_BODY_BYTES) {
+      tooLarge = true;
+      continue;
+    }
+    chunks.push(buffer);
   }
+  if (tooLarge) return { status: 413 };
+
+  const payload = parseJson(Buffer.concat(chunks).toString('utf8'));
+  return payload ? { payload } : { status: 400 };
 }
 
 async function handleRegister(sql, payload, response) {
@@ -45,8 +79,8 @@ async function handleRegister(sql, payload, response) {
   if (!name || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return json(response, 400, { message: 'Informe nome e e-mail válidos.' });
   }
-  if (typeof password !== 'string' || password.length < 8 || password.length > 256) {
-    return json(response, 400, { message: 'A senha deve ter entre 8 e 256 caracteres.' });
+  if (!isStrongPassword(password)) {
+    return json(response, 400, { message: 'A senha deve cumprir os requisitos de segurança indicados.' });
   }
 
   try {
@@ -71,9 +105,10 @@ async function handleRegister(sql, payload, response) {
 async function handleLogin(sql, payload, response) {
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
   const password = payload.password;
-  if (typeof password !== 'string' || password.length > 256) {
+  if (typeof password !== 'string' || password.length === 0 || password.length > 256) {
     return json(response, 401, { message: 'E-mail ou senha inválidos.' });
   }
+
   const users = await sql`
     SELECT id, name, email, password_hash, role
     FROM public.users
@@ -93,6 +128,7 @@ async function handleLogin(sql, payload, response) {
     await sql`UPDATE public.users SET password_hash = ${passwordHash} WHERE id = ${user.id}`;
   }
 
+  assertAccessTokenConfiguration();
   const accessToken = signAccessToken(user);
   const refreshToken = await createRefreshSession(sql, user.id);
   setRefreshCookie(response, refreshToken);
@@ -137,7 +173,10 @@ async function handleLogout(sql, request, response) {
 
 module.exports = function createAuthHandler(
   action,
-  { getDatabase = getDatabaseDefault, verifyRecaptcha = verifyRecaptchaDefault } = {},
+  {
+    getDatabase = defaultGetDatabase,
+    verifyRecaptcha = defaultVerifyRecaptcha,
+  } = {},
 ) {
   return async function handler(request, response) {
     if (request.method !== 'POST') {
@@ -145,13 +184,11 @@ module.exports = function createAuthHandler(
       return json(response, 405, { message: 'Método não permitido.' });
     }
 
-    const { payload } = bodyResult;
-
     try {
       if (action === 'logout') {
-        const refreshToken = readRefreshCookie(request.headers);
-        if (refreshToken) await handleLogout(getDatabase(), request, response);
-        else {
+        if (readRefreshCookie(request.headers)) {
+          await handleLogout(getDatabase(), request, response);
+        } else {
           clearRefreshCookie(response);
           response.statusCode = 204;
           response.setHeader('Cache-Control', 'no-store');
@@ -159,6 +196,7 @@ module.exports = function createAuthHandler(
         }
         return;
       }
+
       if (action === 'refresh') {
         if (!readRefreshCookie(request.headers)) {
           clearRefreshCookie(response);
@@ -167,22 +205,27 @@ module.exports = function createAuthHandler(
         return await handleRefresh(getDatabase(), request, response);
       }
 
-      const sql = getDatabase();
-      const parsed = parsePayload(request);
-      if (parsed.error) return json(response, parsed.error.status, { message: parsed.error.message });
-      const { payload } = parsed;
-      if (action === 'login') {
-        const captchaValid = await verifyRecaptcha(payload.captchaToken);
-        if (!captchaValid) {
-          return json(response, 400, {
-            error: 'RECAPTCHA_INVALID',
-            message: 'Confirme que você não é um robô.',
-          });
-        }
-        return await handleLogin(sql, payload, response);
+      if (action !== 'login' && action !== 'register') {
+        return json(response, 404, { message: 'Rota não encontrada.' });
       }
-      if (action === 'register') return await handleRegister(sql, payload, response);
-      return json(response, 404, { message: 'Rota não encontrada.' });
+
+      const body = await readPayload(request);
+      if (body.status === 413) {
+        return json(response, 413, { message: 'A requisição excede o tamanho permitido.' });
+      }
+      if (!body.payload) return json(response, 400, { message: 'Requisição JSON inválida.' });
+
+      const captchaValid = await verifyRecaptcha(body.payload.captchaToken);
+      if (!captchaValid) {
+        return json(response, 400, {
+          error: 'RECAPTCHA_INVALID',
+          message: 'Confirme que você não é um robô.',
+        });
+      }
+
+      const sql = getDatabase();
+      if (action === 'login') return await handleLogin(sql, body.payload, response);
+      return await handleRegister(sql, body.payload, response);
     } catch (error) {
       const code = error.message === 'RECAPTCHA_SECRET_MISSING'
         ? 'RECAPTCHA_SECRET_MISSING'
@@ -215,7 +258,6 @@ module.exports = function createAuthHandler(
   };
 };
 
-// Usados também pela edição de perfil (api/v1/users/me.js) para trocar a senha.
-module.exports.passwordHash = passwordHash;
+module.exports.passwordHash = hashPassword;
 module.exports.verifyPassword = verifyPassword;
 module.exports.isStrongPassword = isStrongPassword;

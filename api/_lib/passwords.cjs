@@ -17,6 +17,16 @@ async function hashPassword(password) {
   return argon2.hash(password, ARGON2_OPTIONS);
 }
 
+function isStrongPassword(password) {
+  return typeof password === 'string'
+    && password.length >= 8
+    && password.length <= 256
+    && /[a-z]/.test(password)
+    && /[A-Z]/.test(password)
+    && /\d/.test(password)
+    && /[^A-Za-z0-9\s]/.test(password);
+}
+
 async function verifyLegacyPassword(password, storedHash) {
   const parts = storedHash.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256' || parts[1] !== '310000') return false;
@@ -55,4 +65,4 @@ async function verifyPassword(password, storedHash) {
   return { valid: false, needsRehash: false };
 }
 
-module.exports = { hashPassword, verifyPassword };
+module.exports = { hashPassword, isStrongPassword, verifyPassword };
