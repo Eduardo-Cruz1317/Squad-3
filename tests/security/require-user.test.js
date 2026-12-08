@@ -1,49 +1,52 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { createRequireUser, extractBearerToken } from '../../src/security/require-user.js';
+import { createRequireUser } from '../../src/security/require-user.js';
+import accessTokenModule from '../../api/_lib/access-token.cjs';
 
-const TOKEN = 'A'.repeat(43);
-const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+const { extractBearerToken } = accessTokenModule;
+const TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI3In0.signature';
 
-test('extractBearerToken lê o header Authorization e rejeita formatos inválidos', () => {
+test('extractBearerToken accepts only a compact bearer JWT', () => {
   assert.equal(extractBearerToken({ authorization: `Bearer ${TOKEN}` }), TOKEN);
   assert.equal(extractBearerToken({ authorization: `bearer ${TOKEN}` }), TOKEN);
   assert.equal(extractBearerToken({}), null);
   assert.equal(extractBearerToken(undefined), null);
-  assert.equal(extractBearerToken({ authorization: TOKEN }), null);
-  assert.equal(extractBearerToken({ authorization: 'Bearer curto' }), null);
+  assert.equal(extractBearerToken({ authorization: 'Bearer token-plain' }), null);
   assert.equal(extractBearerToken({ authorization: `Basic ${TOKEN}` }), null);
 });
 
-test('devolve o userId da sessão válida, consultando pelo SHA-256 do token e o horário em segundos', async () => {
+test('returns the subject from verified claims', async () => {
   const calls = [];
   const requireUser = createRequireUser({
-    findSession: async (tokenHash, nowSeconds) => {
-      calls.push({ tokenHash, nowSeconds });
-      return { userId: 7 };
+    verifyToken: (token) => {
+      calls.push(token);
+      return { sub: '7' };
     },
-    now: () => 1_700_000_123_456,
   });
   assert.equal(await requireUser({ authorization: `Bearer ${TOKEN}` }), 7);
-  assert.deepEqual(calls, [{ tokenHash: sha256(TOKEN), nowSeconds: 1_700_000_123 }]);
+  assert.deepEqual(calls, [TOKEN]);
 });
 
-test('lança UNAUTHENTICATED sem token, com sessão inexistente/expirada ou userId inválido', async () => {
+test('rejects missing, invalid, and unsafe subject claims', async () => {
   const headers = { authorization: `Bearer ${TOKEN}` };
-  const withSession = (session) => createRequireUser({ findSession: async () => session });
-
-  for (const requireUser of [withSession(null), withSession({ userId: 0 }), withSession({ userId: NaN })]) {
+  for (const claims of [null, { sub: '0' }, { sub: '9007199254740992' }]) {
+    const requireUser = createRequireUser({ verifyToken: () => claims });
     await assert.rejects(() => requireUser(headers), { code: 'UNAUTHENTICATED' });
   }
-  await assert.rejects(() => withSession({ userId: 1 })({}), { code: 'UNAUTHENTICATED' });
+  await assert.rejects(
+    () => createRequireUser()({}),
+    { code: 'UNAUTHENTICATED' },
+  );
 });
 
-test('não esconde falha de banco como 401: o erro original é propagado', async () => {
+test('propagates token configuration failures instead of treating them as invalid credentials', async () => {
   const requireUser = createRequireUser({
-    findSession: async () => {
-      throw new Error('db fora do ar');
+    verifyToken: () => {
+      throw new Error('ACCESS_TOKEN_SECRET_INVALID');
     },
   });
-  await assert.rejects(() => requireUser({ authorization: `Bearer ${TOKEN}` }), /db fora do ar/);
+  await assert.rejects(
+    () => requireUser({ authorization: `Bearer ${TOKEN}` }),
+    /ACCESS_TOKEN_SECRET_INVALID/,
+  );
 });

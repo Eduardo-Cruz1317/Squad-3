@@ -4,20 +4,26 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar/Navbar';
 import { SessionProvider } from '@/components/session/SessionProvider';
-import { hasAccessToken } from '@/services/auth';
+import { initializeSession } from '@/services/http';
 import styles from './layout.module.css';
 
 /**
- * Layout das telas protegidas: verifica o token no navegador (nunca no servidor,
- * para não quebrar a hidratação) e redireciona para /login se ele não existir.
+ * Layout protegido: restaura a sessão pelo cookie HttpOnly no navegador.
  */
 export default function AppLayout({ children }) {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
-    if (hasAccessToken()) setAuthorized(true);
-    else router.replace('/login');
+    let active = true;
+    initializeSession().then((restored) => {
+      if (!active) return;
+      if (restored) setAuthorized(true);
+      else router.replace('/login');
+    });
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   if (!authorized) {

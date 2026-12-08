@@ -7,7 +7,7 @@ import FieldError from '@/components/FieldError/FieldError';
 import Modal from '@/components/Modal/Modal';
 import { AwardIcon, SelectChevronIcon } from '@/components/icons';
 import { isValidGuildName, normalizeGuildName } from '@/lib/guildName';
-import { clearSession } from '@/services/auth';
+import { clearAccessToken } from '@/services/auth';
 import { createGuild, fetchCategories } from '@/services/guilds';
 import styles from './CreateGuildModal.module.css';
 
@@ -41,7 +41,7 @@ export default function CreateGuildModal({ open, onClose, onCreated }) {
   const [submitting, setSubmitting] = useState(false);
 
   function handleUnauthorized() {
-    clearSession();
+    clearAccessToken();
     router.replace('/login');
   }
 

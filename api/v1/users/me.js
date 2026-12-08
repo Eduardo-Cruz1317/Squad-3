@@ -4,21 +4,8 @@
 //   PATCH -> edita o perfil: { name?, email?, image? (data URL | null), currentPassword?, newPassword? }
 // As regras de validação ficam em src/business/domain/users/profile-policy.js (funções puras).
 
-const { createHash } = require('node:crypto');
-const getDatabaseDefault = require('../../_lib/db');
-const authHandler = require('../../_lib/auth-handler');
-
-const MAX_BODY_BYTES = 400_000; // a foto chega já reduzida (≈30 KB); folga para JSON
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-let policyPromise;
-const loadPolicy = () => {
-  policyPromise ??= import('../../../src/business/domain/users/profile-policy.js').catch((error) => {
-    policyPromise = undefined;
-    throw error;
-  });
-  return policyPromise;
-};
+const getDatabase = require('../../_lib/db');
+const { extractBearerToken, verifyAccessToken } = require('../../_lib/access-token.cjs');
 
 function json(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -28,11 +15,14 @@ function json(res, status, payload) {
   return res.end(body);
 }
 
-function bearerToken(req) {
-  const raw = req.headers?.authorization ?? req.headers?.Authorization;
-  const match = typeof raw === 'string' && /^Bearer\s+([A-Za-z0-9_-]{20,200})$/i.exec(raw.trim());
-  return match ? match[1] : null;
-}
+module.exports = async function currentUser(req, res) {
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return json(res, 405, { message: 'Método não permitido.' });
+  }
+  const token = extractBearerToken(req.headers);
+  const claims = token ? verifyAccessToken(token) : null;
+  if (!claims) return json(res, 401, { message: 'Autenticação necessária.' });
 
 /** Mutação só da mesma origem (mesma regra das rotas de quests). Sem Origin: cliente que não é navegador. */
 function isSameOrigin(headers = {}) {
@@ -41,75 +31,11 @@ function isSameOrigin(headers = {}) {
   const rawHost = headers['x-forwarded-host'] ?? headers.host ?? headers.Host;
   if (!rawHost) return false;
   try {
-    const host = String(rawHost).split(',')[0].trim();
-    const originUrl = new URL(origin);
-    if (originUrl.host === host) return true;
-    return LOOPBACK.has(originUrl.hostname) && LOOPBACK.has(new URL(`http://${host}`).hostname);
-  } catch {
-    return false;
-  }
-}
-
-async function readBody(req) {
-  let raw = req.body;
-  if (raw === undefined) {
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > MAX_BODY_BYTES) return { tooLarge: true };
-      chunks.push(chunk);
-    }
-    raw = Buffer.concat(chunks).toString('utf8');
-  }
-  if (Buffer.isBuffer(raw)) raw = raw.toString('utf8');
-  if (typeof raw === 'string') {
-    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return { tooLarge: true };
-    try {
-      return { body: JSON.parse(raw) };
-    } catch {
-      return { invalid: true };
-    }
-  }
-  if (Buffer.byteLength(JSON.stringify(raw ?? null)) > MAX_BODY_BYTES) return { tooLarge: true };
-  return { body: raw };
-}
-
-const toUser = (row) => ({
-  id: Number(row.id),
-  name: row.name,
-  email: row.email,
-  createdAt: row.created_at,
-  role: row.role,
-  image: row.image ?? null,
-  hasPassword: Boolean(row.has_password),
-});
-
-function serverError(res, error, label) {
-  const code = error.message?.startsWith('Defina SUPABASE_DB_URL') ? 'MISSING_SUPABASE_DB_URL' : error.code || 'INTERNAL_ERROR';
-  console.error(`Questify ${label} request failed:`, { code, error });
-  return json(res, code === 'MISSING_SUPABASE_DB_URL' ? 503 : 500, {
-    message: code === 'MISSING_SUPABASE_DB_URL' ? 'Configure SUPABASE_DB_URL no ambiente da Vercel.' : 'Erro interno do servidor.',
-  });
-}
-
-/** Fábrica com dependências injetáveis (permite testar sem banco). */
-function createCurrentUserHandler({
-  getDatabase = getDatabaseDefault,
-  passwordHash = authHandler.passwordHash,
-  verifyPassword = authHandler.verifyPassword,
-  now = () => Date.now(),
-} = {}) {
-  // `to_jsonb(users) ->> 'image'`: lê a foto sem quebrar caso a coluna ainda não exista no banco.
-  async function findUser(sql, tokenHash) {
+    const sql = getDatabase();
     const rows = await sql`
-      SELECT users.id, users.name, users.email, users.created_at, users.role,
-             to_jsonb(users) ->> 'image' AS image,
-             (users.password_hash IS NOT NULL) AS has_password,
-             users.password_hash
-      FROM sessions
-      JOIN users ON users.id = sessions.user_id
-      WHERE sessions.token_hash = ${tokenHash} AND sessions.expires_at > ${Math.floor(now() / 1000)}
+      SELECT users.id, users.name, users.email, users.created_at, users.role
+      FROM public.users AS users
+      WHERE users.id = ${claims.sub}
       LIMIT 1
     `;
     return rows[0] ?? null;

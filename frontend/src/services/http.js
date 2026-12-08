@@ -1,63 +1,147 @@
 // Cliente HTTP compartilhado pelos serviços. As telas nunca chamam fetch diretamente.
 
-export const ACCESS_TOKEN_KEY = 'questify_access_token';
-export const REFRESH_TOKEN_KEY = 'questify_refresh_token';
+let accessToken = null;
+let refreshPromise = null;
+let authGeneration = 0;
+
+export class ApiError extends Error {
+  constructor(message, status, data = {}) {
+    super(message);
+    this.status = status;
+    this.code = data.code;
+    this.fields = data.fields;
+  }
+}
+
+export function setAccessToken(token) {
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new TypeError('Access token inválido.');
+  }
+  accessToken = token;
+  authGeneration += 1;
+}
+
+export function getAccessToken() {
+  return accessToken;
+}
+
+export function clearAccessToken() {
+  accessToken = null;
+  authGeneration += 1;
+}
 
 export async function readApiResponse(response) {
+  if (response.status === 204) return null;
+
   let data;
   try {
     data = await response.json();
   } catch {
-    const error = new Error(`A API retornou uma resposta inválida (HTTP ${response.status}).`);
-    error.status = response.status;
-    throw error;
+    throw new ApiError(
+      `A API retornou uma resposta inválida (HTTP ${response.status}).`,
+      response.status,
+    );
   }
 
   if (!response.ok) {
-    const error = new Error(data.message || `Erro da API (HTTP ${response.status}).`);
-    error.status = response.status;
-    error.code = data.code;
-    error.fields = data.fields;
-    throw error;
+    throw new ApiError(data.message || `Erro da API (HTTP ${response.status}).`, response.status, data);
   }
 
   return data;
 }
 
-function authHeaders() {
-  const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function refreshAccessToken() {
+  if (!refreshPromise) {
+    const generation = authGeneration;
+    refreshPromise = fetch('/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then(readApiResponse)
+      .then((data) => {
+        if (generation !== authGeneration) {
+          throw new Error('A sessão mudou durante a renovação.');
+        }
+        setAccessToken(data.accessToken);
+        return data.accessToken;
+      })
+      .catch((error) => {
+        if (generation === authGeneration) clearAccessToken();
+        throw error;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
 }
 
-export async function apiGet(path) {
-  const response = await fetch(path, { headers: authHeaders() });
-  return readApiResponse(response);
+export async function initializeSession() {
+  if (accessToken) return true;
+  try {
+    await refreshAccessToken();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export async function apiPost(path, payload, { authenticated = true, headers = {} } = {}) {
-  const response = await fetch(path, {
-    method: 'POST',
+async function sendRequest(path, {
+  method,
+  payload,
+  headers,
+  authenticated,
+}, retryUnauthorized) {
+  const requestOptions = {
+    method,
+    credentials: 'include',
     headers: {
-      ...(authenticated ? authHeaders() : {}),
-      'Content-Type': 'application/json',
+      ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...(authenticated && accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       ...headers,
     },
-    body: JSON.stringify(payload),
-  });
+    body: payload === undefined ? undefined : JSON.stringify(payload),
+  };
+  const tokenSent = accessToken;
+  const response = await fetch(path, requestOptions);
+
+  if (response.status === 401 && authenticated && retryUnauthorized) {
+    if (accessToken && tokenSent !== accessToken) {
+      return sendRequest(path, { method, payload, headers, authenticated }, false);
+    }
+
+    try {
+      await refreshAccessToken();
+    } catch {
+      return readApiResponse(response);
+    }
+    return sendRequest(path, { method, payload, headers, authenticated }, false);
+  }
+
   return readApiResponse(response);
 }
 
-export async function apiPatch(path, payload) {
-  const response = await fetch(path, {
-    method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return readApiResponse(response);
+export function apiRequest(path, {
+  method = 'GET',
+  payload,
+  headers = {},
+  authenticated = true,
+} = {}) {
+  return sendRequest(path, { method, payload, headers, authenticated }, true);
 }
 
-export async function apiDelete(path) {
-  const response = await fetch(path, { method: 'DELETE', headers: authHeaders() });
-  if (response.status === 204) return undefined;
-  return readApiResponse(response);
+export function apiGet(path) {
+  return apiRequest(path);
+}
+
+export function apiPost(path, payload, { authenticated = true } = {}) {
+  return apiRequest(path, { method: 'POST', payload, authenticated });
+}
+
+export function apiPatch(path, payload, { authenticated = true } = {}) {
+  return apiRequest(path, { method: 'PATCH', payload, authenticated });
+}
+
+export function apiDelete(path, { payload, headers = {}, authenticated = true } = {}) {
+  return apiRequest(path, { method: 'DELETE', payload, headers, authenticated });
 }

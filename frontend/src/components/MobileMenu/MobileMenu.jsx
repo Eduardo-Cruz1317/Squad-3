@@ -20,7 +20,7 @@ const DESKTOP_QUERY = '(min-width: 960px)';
  * O foco fica preso no painel e volta ao botão de menu ao fechar.
  */
 export default function MobileMenu({ open, onClose }) {
-  const { user, progress, logout } = useSession();
+  const { user, progress, logout, logoutError } = useSession();
   const pathname = usePathname();
   const panelRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -101,6 +101,7 @@ export default function MobileMenu({ open, onClose }) {
         </nav>
 
         <div className={styles.divider} role="presentation" />
+        {logoutError && <p role="alert">{logoutError}</p>}
         <button type="button" className={`${styles.item} ${styles.danger}`} onClick={logout}>
           <LogoutIcon />
           <span>Sair</span>

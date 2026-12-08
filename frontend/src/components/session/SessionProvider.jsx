@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { clearSession } from '@/services/auth';
+import { logoutSession } from '@/services/auth';
 import { getCurrentUser, getProgress } from '@/services/user';
 
 const SessionContext = createContext(null);
@@ -12,6 +12,7 @@ export function SessionProvider({ children }) {
   const router = useRouter();
   const [user, setUser] = useState(null);
   const [progress, setProgress] = useState(null);
+  const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -29,28 +30,19 @@ export function SessionProvider({ children }) {
     };
   }, []);
 
-  const logout = useCallback(() => {
-    clearSession();
-    router.replace('/login');
+  const logout = useCallback(async () => {
+    setLogoutError('');
+    try {
+      await logoutSession();
+      router.replace('/login');
+    } catch (error) {
+      setLogoutError(error.message || 'Não foi possível encerrar a sessão. Tente novamente.');
+    }
   }, [router]);
 
-  /**
-   * Atualiza o XP/nível mostrado nos menus sem recarregar a página (ex.: depois de concluir uma quest).
-   * Recebe { xp, level }; ignora valores inválidos.
-   */
-  const updateProgress = useCallback((next) => {
-    if (!Number.isFinite(next?.xp) || !Number.isFinite(next?.level)) return;
-    setProgress({ xp: next.xp, level: next.level });
-  }, []);
-
-  /** Troca os dados da pessoa logada nos menus (ex.: depois de editar o perfil). */
-  const updateUser = useCallback((next) => {
-    if (next && typeof next === 'object') setUser(next);
-  }, []);
-
   const value = useMemo(
-    () => ({ user, progress, logout, updateProgress, updateUser }),
-    [user, progress, logout, updateProgress, updateUser],
+    () => ({ user, progress, logout, logoutError }),
+    [user, progress, logout, logoutError],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

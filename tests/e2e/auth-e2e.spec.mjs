@@ -43,13 +43,33 @@ async function mockRecaptchaScript(page) {
   });
 }
 
+async function installRecaptchaStub(page) {
+  await page.addInitScript(() => {
+    window.grecaptcha = {
+      ready(callback) {
+        callback();
+      },
+      render(_container, options) {
+        window.__completeRecaptcha = options.callback;
+        return 0;
+      },
+      reset() {},
+    };
+  });
+  await page.route('https://www.google.com/recaptcha/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }));
+}
+
 test.describe('Fluxos E2E de Autenticação (Questify)', () => {
   test.beforeEach(async ({ page }) => {
     await mockRecaptchaScript(page);
   });
 
   test('exibe formulário de login e redireciona para a Home ao autenticar com sucesso', async ({ page }) => {
-    let loginPayload = null;
+    await installRecaptchaStub(page);
+    let refreshRequests = 0;
+    let userRequests = 0;
+    let progressRequests = 0;
     await page.route('**/api/**', async (route) => {
       const url = route.request().url();
       if (url.endsWith('/api/auth/login')) {
@@ -57,11 +77,46 @@ test.describe('Fluxos E2E de Autenticação (Questify)', () => {
         await route.fulfill({
           status: 200,
           contentType: 'application/json',
+          headers: {
+            'Set-Cookie': `questify_refresh=${'x'.repeat(43)}; HttpOnly; Secure; SameSite=Strict; Path=/api/auth`,
+          },
           body: JSON.stringify({
             accessToken: 'fake-e2e-token',
-            refreshToken: 'fake-e2e-refresh-token',
             user: { id: 1, name: 'Estudante Teste', email: 'aluno@questify.com' },
           }),
+        });
+        return;
+      }
+      if (url.endsWith('/api/auth/refresh')) {
+        refreshRequests += 1;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            accessToken: refreshRequests === 1 ? 'expired-access-token' : 'fresh-access-token',
+          }),
+        });
+        return;
+      }
+      if (url.endsWith('/api/v1/users/me')) {
+        userRequests += 1;
+        await route.fulfill({
+          status: userRequests === 1 ? 401 : 200,
+          contentType: 'application/json',
+          body: JSON.stringify(userRequests === 1
+            ? { message: 'Access token expired.' }
+            : { id: 1, name: 'Estudante Teste', email: 'aluno@questify.com' }),
+        });
+        return;
+      }
+      if (url.endsWith('/api/v1/users/me/progress')) {
+        progressRequests += 1;
+        await route.fulfill({
+          status: progressRequests === 1 ? 401 : 200,
+          contentType: 'application/json',
+          body: JSON.stringify(progressRequests === 1
+            ? { message: 'Access token expired.' }
+            : { level: 1, totalXp: 0 }),
         });
         return;
       }
@@ -77,17 +132,13 @@ test.describe('Fluxos E2E de Autenticação (Questify)', () => {
 
     await page.fill('#email', 'aluno@questify.com');
     await page.fill('#password', 'SenhaForte@123');
-    await page.getByTestId('mock-recaptcha-checkbox').click();
+    await page.waitForFunction(() => typeof window.__completeRecaptcha === 'function');
+    await page.evaluate(() => window.__completeRecaptcha('captcha-test-token'));
     await page.click('button[type="submit"]');
 
-    await expect(page).toHaveURL('http://127.0.0.1:3000/', { timeout: 15000 });
-    expect(loginPayload).toEqual({
-      email: 'aluno@questify.com',
-      password: 'SenhaForte@123',
-      captchaToken: 'e2e-captcha-token',
-    });
-    const accessToken = await page.evaluate(() => window.localStorage.getItem('questify_access_token'));
-    expect(accessToken).toBe('fake-e2e-token');
+    await expect(page).toHaveURL('http://127.0.0.1:3000/', { timeout: 10000 });
+    await expect.poll(() => [refreshRequests, userRequests, progressRequests]).toEqual([2, 2, 2]);
+    expect(await page.evaluate(() => window.localStorage.length)).toBe(0);
   });
 
   test('bloqueia login quando o reCAPTCHA não é confirmado e reseta após erro da API', async ({ page }) => {

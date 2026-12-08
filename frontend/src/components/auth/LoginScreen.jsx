@@ -1,8 +1,7 @@
 'use client';
 
 // Tela "Login" do Figma (frames 3:2 Desktop, 63:876 Tablet e 3:47 Mobile).
-// Mesmo comportamento do login anterior (services/auth.js): guarda os tokens e
-// faz uma navegação completa para a Início.
+// O access token fica em memória; após a navegação, a sessão é restaurada pelo cookie HttpOnly.
 import { useState } from 'react';
 import Link from 'next/link';
 import Button from '@/components/Button/Button';
@@ -20,6 +19,7 @@ export default function LoginScreen() {
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
@@ -30,9 +30,10 @@ export default function LoginScreen() {
     }
 
     setSubmitting(true);
+
     try {
       await login({ email, password, captchaToken });
-      // A Home é exportação estática: navegação completa evita a busca de payload RSC.
+
       window.location.assign('/');
     } catch (submitError) {
       setError(submitError.message || 'Erro ao conectar com o servidor.');
@@ -41,6 +42,7 @@ export default function LoginScreen() {
       setSubmitting(false);
     }
   }
+
 
   async function handleGoogleSignIn() {
     setError('');
@@ -91,7 +93,10 @@ export default function LoginScreen() {
           <Link href="/esqueci-senha" className={styles.textLink}>Esqueci minha senha</Link>
         </div>
 
-        <Recaptcha onToken={setCaptchaToken} resetKey={captchaResetKey} />
+        <Recaptcha
+          onToken={setCaptchaToken}
+          resetKey={captchaResetKey}
+        />
 
         {error && <div className={styles.error} role="alert">{error}</div>}
 

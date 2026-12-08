@@ -1,29 +1,29 @@
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY, apiPost, readApiResponse } from './http';
+import { apiPost, clearAccessToken, readApiResponse, setAccessToken } from './http';
 
-/** POST /api/auth/login — guarda os tokens no localStorage (comportamento atual). */
+function acceptAccessToken(data) {
+  if (typeof data.accessToken !== 'string' || data.accessToken.length === 0) {
+    throw new Error('A API não retornou um access token válido.');
+  }
+  setAccessToken(data.accessToken);
+  return data;
+}
+
+/** POST /api/auth/login — mantém o access token somente em memória. */
 export async function login({ email, password, captchaToken }) {
   const data = await apiPost(
     '/api/auth/login',
     { email, password, captchaToken },
     { authenticated: false },
   );
-  saveSessionTokens(data);
-  return data;
-}
-
-export function saveSessionTokens(data) {
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, data.accessToken);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, data.refreshToken);
+  return acceptAccessToken(data);
 }
 
 export async function exchangeBetterAuthSession() {
   const response = await fetch('/api/auth/exchange', {
     method: 'POST',
-    credentials: 'same-origin',
+    credentials: 'include',
   });
-  const data = await readApiResponse(response);
-  saveSessionTokens(data);
-  return data;
+  return acceptAccessToken(await readApiResponse(response));
 }
 
 /** POST /api/auth/register */
@@ -31,12 +31,17 @@ export function register({ name, email, password, captchaToken }) {
   return apiPost('/api/auth/register', { name, email, password, captchaToken }, { authenticated: false });
 }
 
-export function hasAccessToken() {
-  return Boolean(window.localStorage.getItem(ACCESS_TOKEN_KEY));
+export async function logoutSession() {
+  try {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+    });
+    await readApiResponse(response);
+  } finally {
+    clearAccessToken();
+  }
 }
 
-/** Não existe endpoint de logout: "Sair" só remove os tokens locais. */
-export function clearSession() {
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-}
+export { clearAccessToken };
+export const clearSession = clearAccessToken;

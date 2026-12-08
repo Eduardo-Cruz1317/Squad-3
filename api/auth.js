@@ -1,10 +1,14 @@
-const { createHash, randomBytes } = require('node:crypto');
 const getDatabase = require('./_lib/db');
 const createAuthHandler = require('./_lib/auth-handler');
+const { signAccessToken, assertAccessTokenConfiguration } = require('./_lib/access-token.cjs');
+const { createRefreshSession } = require('./_lib/refresh-token-store.cjs');
+const { setRefreshCookie } = require('./_lib/refresh-cookie.cjs');
 
 const legacyAuthHandlers = {
   '/api/auth/login': createAuthHandler('login'),
   '/api/auth/register': createAuthHandler('register'),
+  '/api/auth/refresh': createAuthHandler('refresh'),
+  '/api/auth/logout': createAuthHandler('logout'),
 };
 
 let authModulePromise;
@@ -55,20 +59,13 @@ async function exchangeSession(req, res, authModule) {
   const user = users[0];
   if (!user) return json(res, 401, { message: 'A conta autenticada não existe mais.' });
 
-  const token = randomBytes(32).toString('base64url');
-  const tokenHash = createHash('sha256').update(token).digest('hex');
-  const expiresAtMs = new Date(current.session.expiresAt).getTime();
-  const expiresAt = Number.isFinite(expiresAtMs)
-    ? Math.floor(expiresAtMs / 1000)
-    : Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
-  await sql`
-    INSERT INTO public.sessions (token_hash, user_id, expires_at)
-    VALUES (${tokenHash}, ${user.id}, ${expiresAt})
-  `;
+  assertAccessTokenConfiguration();
+  const accessToken = signAccessToken(user);
+  const refreshToken = await createRefreshSession(sql, user.id);
+  setRefreshCookie(res, refreshToken);
 
   return json(res, 200, {
-    accessToken: token,
-    refreshToken: token,
+    accessToken,
     user: {
       id: Number(user.id),
       name: user.name,
@@ -81,6 +78,29 @@ async function exchangeSession(req, res, authModule) {
 async function handler(req, res) {
   const pathname = restoreAuthPath(req);
 
+  if (req.method === 'POST' && pathname === '/api/auth/logout') {
+    try {
+      const authModule = await getAuthModule();
+      const baseURL = process.env.BETTER_AUTH_URL || 'http://localhost:3000';
+      const betterAuthResponse = await authModule.auth.handler(new Request(
+        new URL('/api/auth/sign-out', baseURL),
+        {
+          method: 'POST',
+          headers: authModule.fromNodeHeaders(req.headers),
+        },
+      ));
+      if (!betterAuthResponse.ok) {
+        throw new Error('BETTER_AUTH_SIGN_OUT_FAILED');
+      }
+      const cookies = betterAuthResponse.headers.getSetCookie();
+      if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);
+      return legacyAuthHandlers[pathname](req, res);
+    } catch (error) {
+      console.error('Questify logout failed:', { code: error.code || 'INTERNAL_ERROR' });
+      return json(res, 500, { message: 'Não foi possível encerrar a sessão.' });
+    }
+  }
+
   if (req.method === 'POST' && legacyAuthHandlers[pathname]) {
     return legacyAuthHandlers[pathname](req, res);
   }
@@ -90,7 +110,7 @@ async function handler(req, res) {
       const authModule = await getAuthModule();
       return await exchangeSession(req, res, authModule);
     } catch (error) {
-      console.error('Questify OAuth session exchange failed:', { code: error.code || 'INTERNAL_ERROR', error });
+      console.error('Questify OAuth session exchange failed:', { code: error.code || 'INTERNAL_ERROR' });
       return json(res, 500, { message: 'Não foi possível concluir o login com Google.' });
     }
   }

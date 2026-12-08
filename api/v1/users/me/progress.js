@@ -1,7 +1,7 @@
 'use strict';
 
-const { createHash } = require('node:crypto');
 const getDatabase = require('../../../_lib/db');
+const { extractBearerToken, verifyAccessToken } = require('../../../_lib/access-token.cjs');
 
 function json(res, status, payload) {
   res.statusCode = status;
@@ -15,22 +15,14 @@ module.exports = async function currentUserProgress(req, res) {
     res.setHeader('Allow', 'GET');
     return json(res, 405, { message: 'Método não permitido.' });
   }
-  const raw = req.headers?.authorization ?? req.headers?.Authorization;
-  const match = typeof raw === 'string' && /^Bearer\s+([A-Za-z0-9_-]{20,200})$/i.exec(raw.trim());
-  if (!match) return json(res, 401, { message: 'Autenticação necessária.' });
+  const token = extractBearerToken(req.headers);
+  const claims = token ? verifyAccessToken(token) : null;
+  if (!claims) return json(res, 401, { message: 'Autenticação necessária.' });
 
   try {
     const sql = getDatabase();
-    const tokenHash = createHash('sha256').update(match[1]).digest('hex');
-    const sessions = await sql`
-      SELECT user_id FROM sessions
-      WHERE token_hash = ${tokenHash} AND expires_at > ${Math.floor(Date.now() / 1000)}
-      LIMIT 1
-    `;
-    if (!sessions[0]) return json(res, 401, { message: 'Sessão inválida ou expirada.' });
-
     const rows = await sql`
-      SELECT total_xp, current_level FROM user_progress WHERE user_id = ${sessions[0].user_id} LIMIT 1
+      SELECT total_xp, current_level FROM user_progress WHERE user_id = ${claims.sub} LIMIT 1
     `;
     const totalXp = rows[0] ? Number(rows[0].total_xp) : 0;
     const level = rows[0] ? Number(rows[0].current_level) : 1;

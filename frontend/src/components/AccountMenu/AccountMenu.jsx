@@ -14,7 +14,7 @@ import styles from './AccountMenu.module.css';
  * setas ↑/↓/Home/End entre os itens, Esc e clique fora fecham e devolvem o foco ao botão.
  */
 export default function AccountMenu() {
-  const { user, progress, logout } = useSession();
+  const { user, progress, logout, logoutError } = useSession();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef(null);
@@ -116,6 +116,7 @@ export default function AccountMenu() {
             </div>
           </div>
           <div className={styles.separator} role="presentation" />
+          {logoutError && <p role="alert">{logoutError}</p>}
           <ul id={menuId} role="menu" aria-labelledby={buttonId} className={styles.menu}>
             {ACCOUNT_LINKS.map(({ href, label, Icon }) => (
               <li key={href} role="none">

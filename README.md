@@ -212,13 +212,16 @@ Hobby.
 
 1. Copie `.env.example` para `.env.local` e preencha `BETTER_AUTH_SECRET` (segredo
    aleatório com pelo menos 32 caracteres), `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET` e `SUPABASE_DB_URL`.
-   Para iniciar o frontend e o backend localmente, use `npm run dev:local`.
+   `GOOGLE_CLIENT_SECRET`, `SUPABASE_DB_URL` e `ACCESS_TOKEN_SECRET`. Gere este
+   último com pelo menos 32 bytes aleatórios e não reutilize `BETTER_AUTH_SECRET`.
+   Para iniciar o backend local carregando esse arquivo, use
+   `node --env-file=.env backend/server.js`.
 2. Configure as mesmas variáveis no ambiente de produção da Vercel. Em produção,
    `BETTER_AUTH_URL` deve ser `https://projeto-questify-alunos.vercel.app`.
 3. Execute a migration
-   `supabase/migrations/20261130000200_better_auth_google.sql` no Supabase antes de
-   habilitar o fluxo.
+   `supabase/migrations/20261130000200_better_auth_google.sql` e depois
+   `supabase/migrations/20261208000000_secure_refresh_tokens.sql` no Supabase antes
+   de habilitar o fluxo.
 4. Cadastre no Google Cloud Console o redirect URI
    `https://projeto-questify-alunos.vercel.app/api/auth/callback/google`.
    Para desenvolvimento local, use
@@ -226,6 +229,21 @@ Hobby.
 
 Arquivos `.env` e `.env.local` são ignorados pelo Git. O `GOOGLE_CLIENT_SECRET` só deve existir
 em variáveis de ambiente do servidor, nunca em variáveis `NEXT_PUBLIC_*`.
+
+### Tokens e sessão
+
+- As senhas são armazenadas com Argon2id. Hashes PBKDF2 anteriores são atualizados
+  para Argon2id após um login válido.
+- `POST /api/auth/login` e `/api/auth/exchange` retornam o `accessToken` (JWT HS256,
+  válido por 15 minutos) e definem o refresh token opaco em cookie HttpOnly.
+- `POST /api/auth/refresh` rotaciona o refresh token, cuja validade é de 30 dias.
+  Tokens são armazenados no Supabase somente como SHA-256; reutilizar um token
+  revogado invalida toda a família.
+- `POST /api/auth/logout` revoga a família de refresh tokens e encerra também a
+  sessão Better Auth. O cookie usa `Secure`, `SameSite=Strict` e
+  `Path=/api/auth`, escopo necessário para que refresh e logout recebam o cookie.
+- O access token fica apenas em memória no frontend. Chamadas autenticadas incluem
+  credenciais e tentam uma única renovação coordenada após HTTP 401.
 
 ---
 
@@ -247,7 +265,7 @@ npm run test:jest
 ### 2. Testes End-to-End / E2E (Playwright)
 Simulam a navegação de um usuário real no frontend Next.js (em ambiente Chromium headless), interceptando requisições HTTP (`/api/**`) para validar a integração completa de telas, formulários, validações e sessão:
 - **`tests/e2e/auth-e2e.spec.mjs`**:
-  - **Login:** Preenche credenciais em `/login`, valida o armazenamento do token (`questify_access_token`) no `localStorage` e verifica o redirecionamento para a página inicial (`/`).
+  - **Login:** Preenche credenciais em `/login`, verifica o redirecionamento para a página inicial (`/`) e confirma que o token não é persistido no `localStorage`.
   - **Validação de Cadastro:** Impede o envio do formulário em `/register` quando a senha não atende aos critérios de segurança exigidos.
   - **Criação de Conta:** Simula o cadastro válido em `/register`, exibe a mensagem de confirmação e verifica o redirecionamento automático para `/login`.
 - **`tests/e2e/guild-creation-e2e.spec.mjs`**:
