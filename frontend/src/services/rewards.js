@@ -22,6 +22,15 @@ export async function getWalletBalance() {
 }
 
 export async function getWalletMovements() {
+  const data = await apiGet('/api/v1/activity-history');
+  return (data.gold ?? []).map((movement) => ({
+    id: movement.id ?? movement.sourceEventId ?? movement.date,
+    type: movement.type,
+    amount: Math.abs(Number(movement.amount) || 0),
+    sourceEventId: movement.sourceEventId,
+    description: movement.description ?? 'Movimentação de Gold',
+    createdAt: movement.createdAt ?? movement.date,
+  }));
   const data = await apiGet('/api/v1/wallet/movements?limit=100');
   return data.movements;
 }

@@ -59,6 +59,8 @@ function getErrorMessage(error) {
   if (error?.code === 'INSUFFICIENT_GOLD') return 'Seu saldo mudou e não é mais suficiente para este resgate.';
   if (error?.code === 'REWARD_UNAVAILABLE') return 'Esta recompensa acabou de ficar indisponível. Atualize a loja.';
   if (error?.code === 'WEEKLY_LIMIT_REACHED') return 'Você atingiu o limite semanal desta recompensa. Aguarde a renovação.';
+  if (error?.code === 'UNAUTHENTICATED' || error?.status === 401) return 'Sua sessão expirou. Entre novamente para consultar o histórico.';
+  if (error?.status === 404) return 'O histórico não está disponível. Reinicie a API e atualize a página.';
   if (error?.code === 'UNAUTHENTICATED') return 'Sua sessão expirou. Entre novamente para resgatar recompensas.';
   return error?.message || 'Não foi possível concluir a operação. Tente novamente.';
 }
