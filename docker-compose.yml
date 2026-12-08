@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16
+    container_name: questify-db
+    environment:
+      POSTGRES_USER: questify
+      POSTGRES_PASSWORD: questify
+      POSTGRES_DB: questify
+    ports:
+      - "5432:5432"
+    volumes:
+      - questify_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U questify -d questify"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: questify-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 8000
+      DATABASE_URL: postgresql://questify:questify@db:5432/questify
+      DATABASE_SSL: disable
+      BETTER_AUTH_SECRET: local-development-secret-change-me-32-chars
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "3000:3000"
+      - "8000:8000"
+    volumes:
+      - .:/app
+      - questify_node_modules:/app/node_modules
+      - questify_next_cache:/app/frontend/.next
+    command: npm run dev:docker
+
+volumes:
+  questify_pg_data:
+    name: questify_pg_data
+  questify_node_modules:
+    name: questify_node_modules
+  questify_next_cache:
+    name: questify_next_cache

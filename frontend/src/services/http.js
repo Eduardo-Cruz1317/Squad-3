@@ -34,12 +34,13 @@ export async function apiGet(path) {
   return readApiResponse(response);
 }
 
-export async function apiPost(path, payload, { authenticated = true } = {}) {
+export async function apiPost(path, payload, { authenticated = true, headers = {} } = {}) {
   const response = await fetch(path, {
     method: 'POST',
     headers: {
       ...(authenticated ? authHeaders() : {}),
       'Content-Type': 'application/json',
+      ...headers,
     },
     body: JSON.stringify(payload),
   });

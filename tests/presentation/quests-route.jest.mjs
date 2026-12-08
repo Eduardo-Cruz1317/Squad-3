@@ -361,12 +361,12 @@ describe('PATCH /quests/<id>/concluir (rota + serviço)', () => {
     await approveAll(route);
     const res = await complete(route, 42, 1);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ questId: 1, completionId: 1, status: 'concluida', xpAwarded: 50, totalXp: 50, level: 1 });
+    expect(res.body).toEqual({ questId: 1, completionId: 1, status: 'concluida', xpAwarded: 50, goldAwarded: 0, goldBalance: null, totalXp: 50, level: 1 });
     expect(res.headers['Cache-Control']).toBe('no-store');
     expect(stack.state.quests[0].status).toBe('concluida');
     expect(stack.state.completions).toHaveLength(1);
     expect(fakes.creditGoldForQuest).toHaveBeenCalledWith(
-      { conclusionId: 1, userId: 42, dificuldade: 'dificil', isGuilda: false }, 'TX');
+      { conclusionId: 1, userId: 42, dificuldade: 'dificil', isGuilda: false, xpAwarded: 50 }, 'TX');
     expect(fakes.registrarAtividade).toHaveBeenCalledWith({ userId: 42, conclusionId: 1 }, 'TX');
   });
 

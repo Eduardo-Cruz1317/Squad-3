@@ -210,11 +210,10 @@ pela mesma função catch-all que Better Auth usa; após o callback do Google,
 existentes. Isso mantém o número de funções Serverless dentro do limite do plano
 Hobby.
 
-1. Copie `.env.example` para `.env` e preencha `BETTER_AUTH_SECRET` (segredo
+1. Copie `.env.example` para `.env.local` e preencha `BETTER_AUTH_SECRET` (segredo
    aleatório com pelo menos 32 caracteres), `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`,
    `GOOGLE_CLIENT_SECRET` e `SUPABASE_DB_URL`.
-   Para iniciar o backend local carregando esse arquivo, use
-   `node --env-file=.env backend/server.js`.
+   Para iniciar o frontend e o backend localmente, use `npm run dev:local`.
 2. Configure as mesmas variáveis no ambiente de produção da Vercel. Em produção,
    `BETTER_AUTH_URL` deve ser `https://projeto-questify-alunos.vercel.app`.
 3. Execute a migration
@@ -225,7 +224,7 @@ Hobby.
    Para desenvolvimento local, use
    `http://localhost:3000/api/auth/callback/google`.
 
-Arquivos `.env` são ignorados pelo Git. O `GOOGLE_CLIENT_SECRET` só deve existir
+Arquivos `.env` e `.env.local` são ignorados pelo Git. O `GOOGLE_CLIENT_SECRET` só deve existir
 em variáveis de ambiente do servidor, nunca em variáveis `NEXT_PUBLIC_*`.
 
 ---

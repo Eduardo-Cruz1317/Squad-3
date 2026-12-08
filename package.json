@@ -7,23 +7,52 @@
     "node": "22.x"
   },
   "scripts": {
-    "start": "node backend/server.js",
+    "start": "node --env-file-if-exists=.env.local backend/server.js",
+    "start:local": "node --env-file-if-exists=.env.local backend/server.js",
     "dev": "next dev frontend",
-    "test": "node --test",
+    "dev:local": "concurrently -k -n api,web -c blue,green \"npm:start:local\" \"npm:dev\"",
+    "dev:supabase": "concurrently -k -n api,web -c blue,green \"npm:start:local\" \"npm:dev\"",
+    "dev:docker": "concurrently -k -n api,web -c blue,green \"node backend/server.js\" \"next dev frontend -H 0.0.0.0 -p 3000\"",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "db:reset": "docker compose down -v && docker compose up -d --build db",
+    "db:logs": "docker compose logs -f db",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/db-migrate.js",
+    "db:migrate:docker": "node scripts/db-migrate.js",
+    "docker:build": "docker compose build app",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v && docker compose up -d --build",
+    "docker:logs": "docker compose logs -f",
+    "docker:setup": "docker compose up -d --build db && docker compose build app && docker compose run --rm app node scripts/db-migrate.js && docker compose run --rm app node scripts/seed-rewards.js && docker compose run --rm app node scripts/seed-demo-user.js && docker compose run --rm app node scripts/seed-demo-gold.js --email demo@questify.test --amount 1000 && docker compose up -d --build app",
+    "seed:rewards": "node --env-file-if-exists=.env.local scripts/seed-rewards.js",
+    "seed:rewards:local": "node --env-file-if-exists=.env.local scripts/seed-rewards.js",
+    "seed:demo-gold": "node --env-file-if-exists=.env.local scripts/seed-demo-gold.js",
+    "seed:demo-gold:local": "node --env-file-if-exists=.env.local scripts/seed-demo-gold.js",
+    "seed:rewards:docker": "node scripts/seed-rewards.js",
+    "seed:demo-gold:docker": "node scripts/seed-demo-gold.js",
+    "seed:demo-user:docker": "node scripts/seed-demo-user.js",
+    "seed:demo-user": "node --env-file-if-exists=.env.local scripts/seed-demo-user.js",
+    "setup:local": "node scripts/setup-local.js",
+    "test": "npm run test:node && npm run test:jest -- --runInBand",
     "build": "next build frontend",
-    "vercel-build": "npm run build && node --check api/health.js && node --check api/auth.js && node --check api/_lib/auth-handler.js && node --check api/_lib/guilds-http.js && node --check api/v1/guilds.js && node --check api/v1/guild-categories.js && node --check api/_lib/quests-http.js && node --check api/v1/quests.js",
+    "vercel-build": "npm run build && node --check api/health.js && node --check api/auth.js && node --check api/_lib/auth-handler.js && node --check api/_lib/guilds-http.js && node --check api/v1/guilds.js && node --check api/v1/guild-categories.js && node --check api/_lib/quests-http.js && node --check api/v1/quests.js && node --check api/_lib/redemption-validation.http.js && node --check api/_lib/redemption.http.js && node --check \"api/v1/rewards/[id]/[action].js\" && node --check src/serverless/rewards/reward-validation.handler.js && node --check src/serverless/rewards/reward-redemption.handler.js",
     "test:jest": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:node": "node --test"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
     "better-auth": "^1.7.29",
     "next": "^16.4.5",
-    "postgres": "^3.4.7",
+    "postgres": "^3.4.9",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "concurrently": "^10.0.7",
     "jest": "^30.5.2"
   }
 }

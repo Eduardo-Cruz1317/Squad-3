@@ -119,7 +119,7 @@ function CartaoQuest({ quest, onConcluida }) {
           <span className={styles.cardOk} role="status">
             {resultado.demo
               ? `Modo demonstração: a quest seria concluída com +${quest.xp} XP. Nada foi salvo.`
-              : `+${resultado.xpAwarded} XP · Nível ${resultado.level}`}
+              : `+${resultado.xpAwarded} XP · +${resultado.goldAwarded ?? 0} Gold · Nível ${resultado.level}`}
           </span>
         )}
       </div>

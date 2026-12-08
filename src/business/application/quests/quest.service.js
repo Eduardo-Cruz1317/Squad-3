@@ -193,8 +193,14 @@ export function createQuestService({
         const level = resolveLevel(totalXp);
         if (level !== storedLevel) await progress.setLevel(tx, { userId: authenticatedUserId, level });
 
-        await integrations.creditGoldForQuest(
-          { conclusionId: completion.id, userId: authenticatedUserId, dificuldade: quest.difficulty, isGuilda: quest.isGuild },
+        const gold = await integrations.creditGoldForQuest(
+          {
+            conclusionId: completion.id,
+            userId: authenticatedUserId,
+            dificuldade: quest.difficulty,
+            isGuilda: quest.isGuild,
+            xpAwarded: quest.xp,
+          },
           tx,
         );
         await integrations.registrarAtividade({ userId: authenticatedUserId, conclusionId: completion.id }, tx);
@@ -204,6 +210,8 @@ export function createQuestService({
           completionId: completion.id,
           status: 'concluida',
           xpAwarded: quest.xp,
+          goldAwarded: gold?.amount ?? 0,
+          goldBalance: gold?.balance ?? null,
           totalXp,
           level,
         };

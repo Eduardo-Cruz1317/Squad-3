@@ -1,8 +1,7 @@
-import StubPage from '@/components/StubPage/StubPage';
+import RewardStore from '@/components/rewards/RewardStore';
 
-// Stub: pertence a outro squad. Mantém a navegação funcionando.
 export const metadata = { title: 'Loja' };
 
 export default function Page() {
-  return <StubPage title="Loja" />;
+  return <RewardStore />;
 }

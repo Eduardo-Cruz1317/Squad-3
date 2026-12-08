@@ -97,10 +97,11 @@ Rotas das Sprints 2–4 (`GET/PATCH/DELETE /quests/<id>`, `/quests/progresso`, `
 - Erros: `400` validação · `401` sem sessão · `403` sem permissão · `404` inexistente · `409` estado inválido.
   Formato: `{ code, message, fields? }` (padrão da `main`).
 - Integrações: Squad 3 via `isActiveMember(userId, guildId)`, Squad 4 via `creditGoldForQuest({ conclusionId, userId,
-  dificuldade, isGuilda }, tx)` (o Squad 4 define o valor; o Squad 2 só invoca na transação de conclusão), Squad 6 via
-  `registrarAtividade({ userId, conclusionId }, tx)`. Nunca acessar tabelas de outra squad.
-- Na Sprint 1 essas três são stubs. O de guilda **nega em produção** (`NODE_ENV === 'production'`) até a Squad 3
-  entregar o serviço, para ninguém criar quest de guilda falsa com XP ×3.
+  dificuldade, isGuilda, xpAwarded }, tx)` (o Squad 4 credita 70% do XP como Gold; o Squad 2 só invoca na transação de
+  conclusão), Squad 6 via `registrarAtividade({ userId, conclusionId }, tx)`. Nunca acessar tabelas de outra squad.
+- `creditGoldForQuest` já credita Gold no ledger e na carteira; `registrarAtividade` segue stub até o Squad 6. O de
+  guilda **nega em produção** (`NODE_ENV === 'production'`) até a Squad 3 entregar o serviço, para ninguém criar quest
+  de guilda falsa com XP ×3.
 
 ## 7. Como alterar ou desativar um modelo
 

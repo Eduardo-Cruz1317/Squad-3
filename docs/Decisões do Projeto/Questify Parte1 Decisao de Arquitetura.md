@@ -114,10 +114,11 @@ As linhas de funcionalidades, front-end, plataforma e estado do repositório con
 
 ### 4.2. Resgate de recompensa
 
-1. `POST /api/v1/rewards/{id}/redeem` valida usuário e idempotência.
-2. `redeemReward()` verifica autorização, preço, saldo e estoque, e aplica bloqueio/atualização condicional apropriado.
-3. Na mesma transação, debita Gold, registra ledger, reduz estoque e cria `redemption`.
-4. Resgates concorrentes não podem gerar estoque negativo nem débito duplicado; falhas resultam em rollback.
+1. `POST /api/v1/rewards/{id}/redeem` valida usuário e exige `Idempotency-Key` para distinguir reenvio da mesma solicitação.
+2. `redeemReward()` bloqueia o usuário e a recompensa, depois revalida ativação, preço, saldo e estoque no estado atual do banco.
+3. Na mesma transação, reduz estoque, registra o snapshot do preço em `redemptions` e insere o débito no ledger; qualquer falha faz rollback integral.
+4. Reenvios com a mesma chave devolvem o resgate já confirmado sem novo débito; requests concorrentes não podem gerar saldo ou estoque negativos.
+5. O estoque fica em `rewards.estoque` (migration `006_reward_inventory.sql`, inicializado em zero) e o histórico idempotente em `redemptions` (migration `007_redemptions.sql`).
 
 ### 4.3. Ranking e dashboard
 

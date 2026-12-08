@@ -38,6 +38,12 @@ export class ConflictError extends AppError {
   }
 }
 
+export class NotFoundError extends AppError {
+  constructor(code, message) {
+    super(code, message);
+  }
+}
+
 // ---- Erros de persistência (lançados pela Camada 3, interpretados pela Camada 2) ----
 
 /** Violação de UNIQUE. `field` é um nome lógico (ex.: 'name'), não o nome da constraint. */

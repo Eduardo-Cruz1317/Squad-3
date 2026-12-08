@@ -13,13 +13,16 @@ Aplicação de login e cadastro com frontend React (Vite), API REST em Node.js e
 
 ## Executar
 
-Requer Node.js 22.13 ou superior e a connection string do pooler de transações do Supabase em `SUPABASE_DB_URL`. Instale as dependências com `npm install` e gere o frontend React:
+Requer Node.js 22.13 ou superior e uma connection string PostgreSQL em `SUPABASE_DB_URL` (Supabase) ou `DATABASE_URL`. Instale as dependências, copie `.env.example` para `.env` e substitua os valores de exemplo pela connection string real:
 
 ```bash
-export SUPABASE_DB_URL='postgres://postgres.PROJECT_REF:SENHA@aws-0-REGIAO.pooler.supabase.com:6543/postgres'
+cp .env.example .env
+npm install
 npm run build
 npm start
 ```
+
+Edite `.env` com a connection string obtida em Supabase → Connect → Transaction pooler. O comando `npm start` carrega as variáveis desse arquivo, que é local e ignorado pelo Git. Se já usa `DATABASE_URL`, ela também é aceita. Para PostgreSQL local sem TLS, configure `DATABASE_SSL=disable` em `.env`.
 
 Para desenvolvimento do frontend com recarregamento automático, execute `npm start` e `npm run dev` em terminais separados. O Vite encaminha as chamadas `/api` para o servidor local. Para servir a aplicação compilada, execute `npm run build` antes de `npm start`.
 

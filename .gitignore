@@ -1,12 +1,12 @@
 AGENTS.md
+.env.*
+!.env.example
 frontend/.next/
 frontend/out/
 node_modules/
-.env
-.env.*
-!.env.example
 
 /test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+.env
